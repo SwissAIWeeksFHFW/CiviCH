@@ -237,7 +237,7 @@
         "lane": 0,
         "row": 0,
         "due": "2027-02-23",
-        "dueRule": "move_date − 6 days (Swiss Post asks for 4 working days)"
+        "dueRule": "move_date − 6 days"
       },
       {
         "stepId": "health_insurer",
@@ -306,7 +306,7 @@
     "notNeeded": [
       {
         "stepId": "enrol_school",
-        "reason": "You told us no children are moving with you."
+        "reason": "You answered No to “Will any children move with you?”."
       }
     ]
   },
