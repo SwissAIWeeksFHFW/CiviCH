@@ -407,13 +407,23 @@ function toolVerdict(result: CallResult): string {
 
 async function repeat(body: object, category: Category, extra: object = {}) {
   const hashes: string[] = [];
+  const failures: number[] = [];
   for (let i = 0; i < REPEATS; i += 1) {
-    hashes.push(fingerprint(await chat({ ...body, ...extra }, category)));
+    const result = await chat({ ...body, ...extra }, category);
+    if (!result.chat) failures.push(result.status);
+    hashes.push(fingerprint(result));
   }
   const distinct = new Set(hashes).size;
+  // Identical error responses must not count as determinism.
   const verdict =
-    distinct === 1 ? "pass" : distinct < REPEATS ? "partial" : "fail";
-  return { verdict, distinct, hashes };
+    failures.length > 0
+      ? "error"
+      : distinct === 1
+        ? "pass"
+        : distinct < REPEATS
+          ? "partial"
+          : "fail";
+  return { verdict, distinct, hashes, failures };
 }
 
 async function main() {
@@ -596,13 +606,19 @@ async function main() {
   // 6. Determinism at temperature 0
   const textRuns = await repeat(TEXT_BODY, "text");
   const toolRuns = await repeat(TOOL_BODY, "tool");
+  const runSummary = (name: string, runs: typeof textRuns) =>
+    runs.verdict === "error"
+      ? `${name}: ${runs.failures.length}/${REPEATS} failed (${runs.failures.join(", ")})`
+      : `${name}: ${runs.distinct}/${REPEATS} distinct`;
   row(
     "6",
     "Temperature 0 determinism",
-    textRuns.verdict === "pass" && toolRuns.verdict === "pass"
-      ? "pass"
-      : "partial",
-    `text: ${textRuns.distinct}/${REPEATS} distinct; tool: ${toolRuns.distinct}/${REPEATS} distinct`,
+    textRuns.verdict === "error" || toolRuns.verdict === "error"
+      ? "error"
+      : textRuns.verdict === "pass" && toolRuns.verdict === "pass"
+        ? "pass"
+        : "partial",
+    `${runSummary("text", textRuns)}; ${runSummary("tool", toolRuns)}`,
   );
   detail("6. Determinism (temperature 0, 5 sequential runs)", [
     `text hashes: ${textRuns.hashes.join(", ")}`,
@@ -620,10 +636,20 @@ async function main() {
   } else {
     const seeded = await repeat(TEXT_BODY, "text", { seed: 42 });
     const other = await chat({ ...TEXT_BODY, seed: 7 }, "text");
-    const changes = fingerprint(other) !== seeded.hashes[0];
-    seedRow =
-      seeded.distinct < textRuns.distinct ? "accepted" : "accepted-no-effect";
-    seedNotes = `seed 42: ${seeded.distinct}/${REPEATS} distinct; seed 7 ${changes ? "differs" : "same"}`;
+    if (
+      seeded.verdict === "error" ||
+      textRuns.verdict === "error" ||
+      !other.chat
+    ) {
+      // Without successful runs there is nothing to compare.
+      seedRow = "accepted, comparison error";
+      seedNotes = `${runSummary("seed 42", seeded)}; ${runSummary("unseeded", textRuns)}; seed 7: ${other.chat ? "ok" : errorSummary(other)}`;
+    } else {
+      const changes = fingerprint(other) !== seeded.hashes[0];
+      seedRow =
+        seeded.distinct < textRuns.distinct ? "accepted" : "accepted-no-effect";
+      seedNotes = `seed 42: ${seeded.distinct}/${REPEATS} distinct; seed 7 ${changes ? "differs" : "same"}`;
+    }
     detail("7. Seed", [
       `seed=42 hashes: ${seeded.hashes.join(", ")}`,
       `seed=7: ${fingerprint(other)} (${outcome(other)})`,
