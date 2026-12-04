@@ -102,7 +102,8 @@ jobs:
         run: pnpm probe:apertus | tee -a "$GITHUB_STEP_SUMMARY"
 
       # callTool against the live API (#31): same synthetic request twice
-      # must give the same tool output. Prints only synthetic data.
+      # must give the same tool output, and the recorded response must replay
+      # in mock mode (#32). Prints only synthetic data.
       - name: Apertus client (live)
         env:
           APERTUS_LIVE: "1"

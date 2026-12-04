@@ -3,45 +3,47 @@
 // key through lib/env. Route handlers call `callTool`; everything else here
 // is exported for tests and for the run record.
 import "server-only";
+import path from "node:path";
 import type { z } from "zod";
 import { getServerEnv } from "@/lib/env";
 import { createApertus, type ToolCall, type ToolResult } from "./call-tool";
-import { ApertusError } from "./errors";
-import { requestHash } from "./request-hash";
-import { createOpenAiTransport, type ChatTransport } from "./transport";
+import {
+  createReplayTransport,
+  RECORDINGS_DIR,
+  withRecorder,
+} from "./recording";
+import { createOpenAiTransport } from "./transport";
 
 export * from "./call-tool";
 export * from "./errors";
+export { RECORDINGS_DIR, RecordingSchema, type Recording } from "./recording";
 export { requestHash } from "./request-hash";
 export { MODEL_SETTINGS, TIMEOUTS_MS, USER_AGENT } from "./settings";
 export type { ChatMessage, ChatTransport } from "./transport";
 
-/**
- * Mock mode has no network. Recorded responses replace this transport in #32;
- * until then every call fails the way an unknown recording will, naming the
- * request hash so the missing fixture can be recorded. Routes must not call
- * callTool on the demo path before #32 lands (main must run in mock mode).
- */
-const noRecordingTransport: ChatTransport = async (request) => {
-  throw new ApertusError("apertus_unavailable", {
-    detail: `No recording for request ${requestHash(request)} (mock mode).`,
-  });
-};
-
 let client: ReturnType<typeof createApertus> | undefined;
 
+/**
+ * Mock mode answers from fixtures/apertus/ with no network; an unknown
+ * request fails with `apertus_unavailable` naming its hash. Live mode calls
+ * the endpoint and, with CIVICH_RECORD=1 (dev only), records each answer.
+ */
 function getClient() {
   if (!client) {
     const env = getServerEnv();
-    client = env.mock
-      ? createApertus({
-          transport: noRecordingTransport,
-          model: env.apertus.model ?? "mock",
-        })
-      : createApertus({
-          transport: createOpenAiTransport(env.apertus),
-          model: env.apertus.model,
-        });
+    const dir = path.join(process.cwd(), RECORDINGS_DIR);
+    if (env.mock) {
+      client = createApertus({
+        transport: createReplayTransport(dir),
+        model: env.apertus.model ?? "mock",
+      });
+    } else {
+      const live = createOpenAiTransport(env.apertus);
+      client = createApertus({
+        transport: env.record ? withRecorder(live, dir) : live,
+        model: env.apertus.model,
+      });
+    }
   }
   return client;
 }

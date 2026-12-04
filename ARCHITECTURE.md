@@ -336,7 +336,7 @@ Inside the `/api/plan` stream, errors arrive as an `error` event (the HTTP statu
 
 **Images.** One image per extract request, resized to ≤1024 px on the long side (measured ≈4.2k prompt tokens at 1024×1024, see `docs/apertus-endpoint.md`). The image is held in memory for the call only: never written to disk, logged, cached or recorded.
 
-**Mock mode.** With `CIVICH_MOCK=1`, `callTool` looks up `fixtures/apertus/<sha256(canonical request)>.json` instead of calling the API; unknown requests fail with `apertus_unavailable`. A dev-only recorder *(flag name provisional: `CIVICH_RECORD=1`)* writes these fixtures from real calls and is only used with synthetic personas (Giulia), never real user data. Mock mode covers the scripted demo path, not arbitrary input.
+**Mock mode.** With `CIVICH_MOCK=1`, `callTool` looks up `fixtures/apertus/<requestHash>.json` instead of calling the API, where `requestHash` is the sha256 of the canonical chat request **without the model id** (so recordings made live replay when `APERTUS_MODEL` is unset; the recording keeps the model that served it). Unknown requests fail with `apertus_unavailable`, naming the hash. A dev-only recorder (`CIVICH_RECORD=1`, live mode only, refused in production) writes these fixtures from real calls and is only used with synthetic personas (Giulia), never real user data. Mock mode covers the scripted demo path, not arbitrary input. How to record: `fixtures/apertus/README.md`.
 
 **Logging.** Server logs contain request id, route, status, latency, token counts, pack id and tool name. Never facts, user text, images, model output or prompts filled with user data.
 

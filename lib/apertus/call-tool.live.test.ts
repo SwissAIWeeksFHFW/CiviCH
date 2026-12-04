@@ -2,10 +2,15 @@
 // Live check against the real Apertus endpoint, skipped unless APERTUS_LIVE=1
 // (only the manual live-apertus CI job sets it). Synthetic prompt only: no
 // persona data. Prints the outputs so the job log records that the same
-// request gave the same answer twice.
+// request gave the same answer twice, and that a real response, once
+// recorded, replays in mock mode (#32).
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { createApertus } from "./call-tool";
+import { createReplayTransport, withRecorder } from "./recording";
 import { createOpenAiTransport } from "./transport";
 
 const live = process.env.APERTUS_LIVE === "1";
@@ -24,11 +29,15 @@ describe.skipIf(!live)("callTool against live Apertus", () => {
       throw new Error(parsed.error.issues.map((i) => i.message).join("; "));
     }
     const env = parsed.data;
+    const dir = await mkdtemp(path.join(tmpdir(), "civich-live-"));
     const apertus = createApertus({
-      transport: createOpenAiTransport({
-        baseUrl: env.APERTUS_BASE_URL,
-        apiKey: env.APERTUS_API_KEY,
-      }),
+      transport: withRecorder(
+        createOpenAiTransport({
+          baseUrl: env.APERTUS_BASE_URL,
+          apiKey: env.APERTUS_API_KEY,
+        }),
+        dir,
+      ),
       model: env.APERTUS_MODEL,
     });
     const call = {
@@ -71,5 +80,15 @@ describe.skipIf(!live)("callTool against live Apertus", () => {
       municipality: "Lausanne",
     });
     expect(second.value).toEqual(first.value);
+
+    // The recorded real response replays with no network, under any model id.
+    const mock = createApertus({
+      transport: createReplayTransport(dir),
+      model: "mock",
+    });
+    const replayed = await mock.callTool(call);
+    await rm(dir, { recursive: true, force: true });
+    expect(replayed.value).toEqual(second.value);
+    expect(replayed.meta.servedModel).toBe(second.meta.servedModel);
   }, 60_000);
 });

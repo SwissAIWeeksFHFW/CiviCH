@@ -97,6 +97,26 @@ describe("parseEnv in mock mode", () => {
   });
 });
 
+describe("parseEnv CIVICH_RECORD", () => {
+  it("is off by default and on in live development", () => {
+    expect(parseEnv(live).record).toBe(false);
+    expect(parseEnv({ CIVICH_MOCK: "1" }).record).toBe(false);
+    expect(parseEnv({ ...live, CIVICH_RECORD: "1" }).record).toBe(true);
+  });
+
+  it("is refused together with mock mode", () => {
+    expect(errorOf({ CIVICH_MOCK: "1", CIVICH_RECORD: "1" }).message).toMatch(
+      /CIVICH_RECORD .*CIVICH_MOCK=1/,
+    );
+  });
+
+  it("is refused in production", () => {
+    expect(
+      errorOf({ ...live, CIVICH_RECORD: "1", NODE_ENV: "production" }).message,
+    ).toMatch(/CIVICH_RECORD is for development only/);
+  });
+});
+
 describe("toPublicConfig", () => {
   it("exposes only mock mode and the provider name and location", () => {
     const pub = toPublicConfig(
