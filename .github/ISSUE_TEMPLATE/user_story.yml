@@ -1,0 +1,35 @@
+# Co-authored-by: Claude Code <noreply@anthropic.com>
+name: User story
+description: A user-facing story (US-<n>) from the plan, split into sprint tasks as sub-issues
+title: "US-<n>: "
+labels: ["type:user-story"]
+body:
+  - type: textarea
+    id: story
+    attributes:
+      label: Story
+      description: Who wants what, and why.
+      placeholder: "As a <role>, I want <capability>, so that <benefit>."
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Observable, testable behaviour, including edge cases and error states.
+      value: |
+        - [ ]
+        - [ ] Non-negotiables respected (no server storage, no PII in logs, user confirms facts, verbatim quotes; see AGENTS.md)
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Plan section, Figma frame, dependencies on other issues.
+      placeholder: "Plan §<section>. Figma: <frame>. Depends on: #<n>."
+  - type: markdown
+    attributes:
+      value: |
+        ### Sub-tasks
+        After creating this story, add its sprint tasks as GitHub **sub-issues** (Sprint task template, title `<area short>: <imperative task>`).
