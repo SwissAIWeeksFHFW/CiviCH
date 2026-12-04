@@ -6,7 +6,9 @@ How the system works: components, data, the planning pipeline, and its guarantee
 
 ## 1. Overview and principles
 
-CiviCH turns a citizen's situation ("I'm moving from Lausanne to Zürich with my dog") into a personal, phased plan of official steps. Every step shows the fact, rule and quoted source behind it, and the whole plan can be re-run by anyone.
+CiviCH turns a citizen's situation ("I'm moving from Morges to Lausanne with my dog") into a personal, phased plan of official steps. Every step shows the fact, rule and quoted source behind it, and the whole plan can be re-run by anyone.
+
+**Scope: Canton Vaud only.** Packs, sources and offices are Vaud's: the communal Contrôle des habitants (Office de la population in Lausanne), SPOP (Service de la population) for permits, SAN (Service des automobiles et de la navigation) for licence and vehicle, commune dog registration + AMICUS, health-insurer duties, and ch.ch for the federal overview. Sources and fact wording are primarily French; `locale` only changes the language the explanations are written in.
 
 **AI proposes → user confirms → rules decide → Apertus explains → sources prove.**
 
@@ -19,7 +21,7 @@ CiviCH turns a citizen's situation ("I'm moving from Lausanne to Zürich with my
 | That quotes are real | Verbatim quote check, code | Deterministic |
 
 **Two tiers.**
-- **Rule-checked:** a procedure pack exists (demo: `zh-moving`, `marriage`). Structure comes from code.
+- **Rule-checked:** a procedure pack exists (demo: `vd-moving`, `marriage`). Structure comes from code.
 - **AI-drafted:** no pack (demo: citizenship). Apertus drafts the plan with `draft_plan` using the same card format. Every card is badged *✎ AI-drafted · not rule-checked* and names the office to confirm with. Structure is *not* reproducible in this tier.
 
 Apertus can never add, remove or reorder steps in the rule-checked tier. It only writes text.
@@ -207,7 +209,7 @@ sequenceDiagram
   participant S as Route handlers
   participant E as lib/engine
   participant A as Apertus
-  U->>C: "Moving Lausanne → Zürich with my dog"
+  U->>C: "Moving Morges → Lausanne with my dog"
   C->>S: POST /api/intake {text}
   S->>A: classify_request
   A-->>S: procedure, confidence, facts, restatement
@@ -307,7 +309,7 @@ Inside the `/api/plan` stream, errors arrive as an `error` event (the HTTP statu
 | Variable | Example | Notes |
 |---|---|---|
 | `APERTUS_BASE_URL` | provider's OpenAI-compatible `/v1` URL | |
-| `APERTUS_API_KEY` | — | `.env.local` / team password manager; never committed |
+| `APERTUS_API_KEY` | — | Local: `.env.local`, never committed. CI: mapped from the repository secret `APERTUS_KEY` |
 | `APERTUS_MODEL` | `swiss-ai/Apertus-v1.5-70B` | Recorded in every run record |
 | `CIVICH_MOCK` | `1` | Serve recorded responses, no network |
 | `CIVICH_CARD_KEY` | random 32 bytes | HMAC key for card integrity (section 5); never committed |
@@ -342,11 +344,11 @@ Inside the `/api/plan` stream, errors arrive as an `error` event (the HTTP statu
 
 ```
 packs/
-  zh-moving/
+  vd-moving/
     pack.yaml              # facts, steps, phases, offices, sources (schema: PackSchema)
     versions.json          # append-only registry: { "<version>": "<packHash>" } for every released version
     sources/
-      zh-stva-wohnsitzwechsel.txt   # plain-text snapshot of the official page
+      vd-san-changement-adresse.txt   # plain-text snapshot of the official page (French)
       …
   marriage/ …
   citizenship/sources/ …   # AI-drafted tier: sources only, no rules
@@ -420,7 +422,7 @@ type RunManifest = {
 ## 11. Client state and UI architecture
 
 - **Profile store** (`lib/profile-store.ts`): the single source of truth for facts and progress, persisted in IndexedDB. Components subscribe; editing a fact emits `profile-changed`.
-- **Plan state:** an in-memory `PlanResult` assembled from the stream, plus the previous one for diffing and undo. A reducer folds `PlanEvent`s: `layout_ready` creates outline cards with pack titles; each `card_explained` fills one card; `run_record_ready` enables the audit panel. The live build timeline renders the event sequence ("Facts confirmed (7) → Pack 'ZH moving v1.2' loaded (23 sources) → 9 steps apply, 4 don't → Explaining…").
+- **Plan state:** an in-memory `PlanResult` assembled from the stream, plus the previous one for diffing and undo. A reducer folds `PlanEvent`s: `layout_ready` creates outline cards with pack titles; each `card_explained` fills one card; `run_record_ready` enables the audit panel. The live build timeline renders the event sequence ("Facts confirmed (7) → Pack 'VD moving v1.2' loaded (23 sources) → 9 steps apply, 4 don't → Explaining…").
 - **Stream consumption:** `fetch('/api/plan')` → `body.getReader()` → split lines → `PlanEventSchema.parse` → dispatch. A new plan request aborts the previous one (`AbortController`).
 - **What-ifs:** on `profile-changed` with all facts confirmed, the client re-requests the plan with its cached cards and shows `diffPlans` output: added (green), removed (struck-through lane), changed (amber).
 - **Board:** React Flow (xyflow) with custom card nodes. Node positions come from `PlanLayout` (`phase` → column, `lane`/`row` → position); edges from `layout.edges`. React Flow only draws; it never decides placement. Fallback: CSS grid + SVG arrows using the same `PlanLayout`.
@@ -438,10 +440,12 @@ type RunManifest = {
 | Persona evaluation | `eval/run.ts` | 6–10 personas with expected steps → step accuracy (included/excluded), undecidable count, quote-check pass rate; writes `eval/results.md`, committed and linked in the app |
 | End to end | Playwright, `CIVICH_MOCK=1` | Happy path: request → questions → permit upload → board → drawer justification → audit panel → re-run shows identical structure |
 
+**CI** (GitHub Actions): every job runs with `CIVICH_MOCK=1` and no key. Live Apertus calls (e.g. `pnpm eval` against the real model, re-recording fixtures) run only in explicitly gated jobs (manual dispatch / protected environment), which map `secrets.APERTUS_KEY` to `APERTUS_API_KEY`. The key is never echoed or written to logs or artifacts; fork PRs don't receive it.
+
 ## 13. Deployment and failure modes
 
 - **Hosting:** Vercel or a similar Node host. Route handlers use the Node runtime (filesystem pack reads, streaming); `packs/**` and `fixtures/**` are included in the server bundle (e.g. `outputFileTracingIncludes`). `/api/plan` needs a raised max duration for the streamed explain calls.
-- **Env:** the variables in section 7, set per environment. A second deployment or laptop with `CIVICH_MOCK=1` is the demo fallback.
+- **Env:** the variables in section 7, set per environment (hosting env for deployments, `.env.local` locally, `secrets.APERTUS_KEY` in gated CI jobs). A second deployment or laptop with `CIVICH_MOCK=1` is the demo fallback.
 
 | Failure | Behaviour |
 |---|---|
