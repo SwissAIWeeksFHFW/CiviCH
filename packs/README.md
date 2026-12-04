@@ -173,3 +173,25 @@ the ceremony, that the celebration step names the chosen canton's office and
 happens exactly once, that the permit is asked of a third-country fiancé-e only,
 and that a set of facts with gaps leaves the dependent steps **undecidable**
 instead of dropping them.
+
+## Reporting a content error
+
+A wrong fee, deadline, document, office or quote is reported with the
+**Content error report** form
+(`.github/ISSUE_TEMPLATE/content_error.yml`), which lands labelled
+`type:bug` + `area:knowledge-rules`. The board's "Report an error" button on a
+card (#91) opens that form pre-filled from the query string; the field ids
+double as the parameter names:
+
+| Parameter | Value |
+|---|---|
+| `pack` | pack id, e.g. `vd-moving` |
+| `pack-version` | the pack `version` the plan ran on |
+| `step` | step id, e.g. `register_lausanne` |
+| `field` | which part is wrong: deadline, fee, document, office, subtask, quote |
+| `source` | the source id quoted under "How we know" |
+| `problem`, `suggestion`, `context` | free text, optional for the last two |
+
+Only `input` and `textarea` fields can be pre-filled this way, which is why
+the form has no dropdowns or checkboxes. Fixing a report means re-fetching the
+source and re-hashing it, never editing a snapshot by hand.

@@ -1,0 +1,90 @@
+# Content error reports from the plan board ("Report an error" on a card, #91).
+#
+# Every field below is an input or a textarea on purpose: those are the field
+# types GitHub pre-fills from the query string, so the app can open this form
+# with the card's context already filled in. Do not add `checkboxes` or
+# `dropdown` fields without checking that #91's link still works.
+#
+# The link the app builds (field id = query parameter):
+#   .../issues/new?template=content_error.yml
+#     &title=content(<pack>): <step>
+#     &pack=vd-moving&pack-version=0.1.0&step=register_lausanne
+#     &source=lausanne-arrivee-ue-aele&field=deadline
+#     &problem=...&suggestion=...
+# Values must be URL-encoded. `labels` below are applied automatically, so the
+# link does not need to pass them.
+name: Content error report
+description: A fee, deadline, document, office or quote on a card is wrong or out of date
+title: "content(<pack>): <what is wrong>"
+labels: ["type:bug", "area:knowledge-rules"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting this. Content errors are the one kind of bug that
+        breaks the product's promise, so they get fixed before features.
+
+        Please do **not** paste personal data (names, addresses, permit
+        numbers, uploaded documents). We only need the card and the source.
+  - type: input
+    id: pack
+    attributes:
+      label: Pack
+      description: The procedure pack the card came from.
+      placeholder: vd-moving
+    validations:
+      required: true
+  - type: input
+    id: pack-version
+    attributes:
+      label: Pack version
+      description: From the audit panel or the run record. Tells us whether the error is already fixed.
+      placeholder: 0.1.0
+  - type: input
+    id: step
+    attributes:
+      label: Step
+      description: The step id on the card, or its title if you cannot see the id.
+      placeholder: register_lausanne
+    validations:
+      required: true
+  - type: input
+    id: field
+    attributes:
+      label: What is wrong on the card
+      description: The part of the card that is wrong — deadline, fee, document, office, subtask, quote, or the whole step.
+      placeholder: deadline
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Source
+      description: The source id quoted under "How we know", if the card shows one.
+      placeholder: lausanne-arrivee-ue-aele
+  - type: textarea
+    id: problem
+    attributes:
+      label: What the card says, and why it is wrong
+      description: Quote the card — and remove anything about you before pasting
+        (your name, address, dates, permit number). If you know the official page
+        that contradicts it, link it — that is what we need most.
+      placeholder: |
+        The card says the deadline is 14 days after the move.
+        https://www.vd.ch/... says 8 days in person.
+    validations:
+      required: true
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: Suggested fix
+      description: Optional. What the card should say instead.
+  - type: textarea
+    id: context
+    attributes:
+      label: Plan context
+      description:
+        Optional. The run record id or bundle hash from the audit panel,
+        so we can reproduce the exact plan. Those two are enough on their own —
+        please do not paste the plan itself or your answers.
+      placeholder: run 9f2c1e… / bundle sha256 3b7a…
