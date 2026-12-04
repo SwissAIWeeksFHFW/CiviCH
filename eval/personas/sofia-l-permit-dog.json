@@ -1,0 +1,81 @@
+{
+  "id": "sofia-l-permit-dog",
+  "title": "Sofia, Spanish with an L permit that expires soon, moves Renens → Lausanne with a dog",
+  "pack": "vd-moving",
+  "covers": "An L permit also triggers the renewal step, and the dog is registered because the arrival commune is Lausanne.",
+  "facts": [
+    {
+      "id": "from_municipality",
+      "value": "Renens",
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "to_municipality",
+      "value": "Lausanne",
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "move_date",
+      "value": "2027-02-01",
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "nationality",
+      "value": "espagnole",
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "permit",
+      "value": "L",
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "permit_expires_soon",
+      "value": true,
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "has_car",
+      "value": false,
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "has_dog",
+      "value": true,
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "has_children",
+      "value": false,
+      "source": "user",
+      "confirmed": true
+    }
+  ],
+  "expected": {
+    "included": [
+      "forward_mail",
+      "notify_utilities",
+      "deregister_other_commune",
+      "deregister_dog",
+      "register_lausanne",
+      "renew_permit",
+      "register_dog",
+      "health_insurer"
+    ],
+    "excluded": [
+      "deregister_morges",
+      "register_other_commune",
+      "update_vehicle",
+      "enrol_school"
+    ],
+    "undecidable": []
+  }
+}

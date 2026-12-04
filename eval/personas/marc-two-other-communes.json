@@ -1,0 +1,81 @@
+{
+  "id": "marc-two-other-communes",
+  "title": "Marc, Swiss, moves Yverdon-les-Bains → Vevey with a car",
+  "pack": "vd-moving",
+  "covers": "A move between two communes that are neither Morges nor Lausanne: the generic cantonal steps, with the 8-day deadline.",
+  "facts": [
+    {
+      "id": "from_municipality",
+      "value": "Yverdon-les-Bains",
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "to_municipality",
+      "value": "Vevey",
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "move_date",
+      "value": "2027-05-01",
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "nationality",
+      "value": "suisse",
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "permit",
+      "value": "none",
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "permit_expires_soon",
+      "value": false,
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "has_car",
+      "value": true,
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "has_dog",
+      "value": false,
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "has_children",
+      "value": false,
+      "source": "user",
+      "confirmed": true
+    }
+  ],
+  "expected": {
+    "included": [
+      "forward_mail",
+      "notify_utilities",
+      "deregister_other_commune",
+      "register_other_commune",
+      "update_vehicle",
+      "health_insurer"
+    ],
+    "excluded": [
+      "deregister_morges",
+      "deregister_dog",
+      "register_lausanne",
+      "renew_permit",
+      "register_dog",
+      "enrol_school"
+    ],
+    "undecidable": []
+  }
+}
