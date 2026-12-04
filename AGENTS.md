@@ -1,0 +1,253 @@
+<!-- Co-authored-by: Claude Code <noreply@anthropic.com> -->
+# AGENTS.md: CiviCH
+
+Read this before touching the repo. It is the single source of team conventions; the product plan (linked from the README / team chat, "CiviCH product & team plan v3") is the source of truth for *what* to build. When the two disagree, ask in the team chat instead of guessing.
+
+## 1. What CiviCH is
+
+A web app for the Swiss AI Weeks hackathon (FHFW, 23 h, team of 4). A resident describes a civic procedure in their own words ("I'm moving from Lausanne to Zürich on 1 March with my dog, a B permit and a car"); CiviCH asks only what it needs, optionally reads their documents, and builds a **plan board**: phased step cards with deadlines, fees, documents, dependencies, and for every card a justification trail back to a quoted official source.
+
+**Hackathon question:** what can *public* AI do that private APIs can't? Our answer: CiviCH runs on **Apertus 1.5** (fully open Swiss model, hosted API, OpenAI-compatible). Every plan ships a **run record** (model + weights version, prompt hashes, pack + source snapshot hashes, settings, confirmed facts) that anyone can **replay** (`civich replay bundle.json`) and check.
+
+**Core principle (the pipeline, in order):**
+
+> **AI proposes → user confirms → rules decide → Apertus explains → sources prove.**
+
+| Stage | Who | Output |
+|---|---|---|
+| Understand request, record facts, read documents | Apertus (tool calls: `classify_request`, `record_fact`, `extract_fields`) | *Proposed* facts |
+| Confirm | The user, in the UI | Confirmed `Profile` |
+| Pick missing questions, decide which steps apply, lay out the board | Rules engine (`nextQuestions`, `evaluate`, `layout`), pure code | `PlanResult`: deterministic, exactly reproducible |
+| Write personal text per card | Apertus (`explain_steps`, temp 0) | `CardText` with source IDs + quotes |
+| Verify quotes | Code | Unverified claims dropped, card flagged |
+
+**Two tiers, always labelled:**
+- **✓ Rule-checked**: procedure has a pack; structure comes from pack rules + confirmed facts.
+- **✎ AI-drafted · not rule-checked**: no pack; Apertus drafts via `draft_plan` in the same card format, each card says "Confirm with: {office}". Steps the engine can't decide are **⚠ Unverified** ("ask {office}").
+
+**Non-negotiables.** Each one is a design invariant; a change that weakens one is a bug, whatever the reason.
+1. **No server-side storage of personal data.** Profile and progress live in the browser (IndexedDB). The server is stateless; uploaded images are processed in memory, never written to disk, never stored.
+2. **No PII in logs**, anywhere (server, client console, telemetry, mock recordings, error messages). Log IDs, hashes, counts, durations.
+3. **The user confirms every extracted fact.** Model output becomes a fact only after an explicit user tick/edit. Facts carry `source: "user" | "document"` and `confirmed: true`.
+4. **Quotes must match the source snapshot verbatim** (character-exact after the agreed normalisation). Failing quotes are dropped and the card is flagged; never "fixed up".
+5. **Apertus cannot add, remove or reorder steps.** It only writes text for steps the engine already produced. Plan structure comes from code.
+6. **Trust claims come from config or the run record, never hard-coded.** Provider, location, retention, "🇨🇭 processed in Switzerland", model ID: read from config. The 🇨🇭 badge stays off until the provider's location and retention are verified (`docs/apertus-endpoint.md`).
+7. **Ask only what's needed, and say why.** Every question comes from a pack `fact` with a `why`; the engine asks only facts that can still change the plan.
+8. **Say "I don't know"** (⚠ Unverified / AI-drafted) instead of guessing.
+
+## 2. Repo map and ownership
+
+The app is **not scaffolded yet**; this is the intended layout. Each track owns its folders; the owner reviews every change in them.
+
+| Track | Owns | Hand-offs |
+|---|---|---|
+| **A · Intake & trust UI** (left panel) | `app/(main)/`, `components/intake/`, `components/trust/`, `lib/profile-store.ts` | Calls `/api/intake`, `/api/extract`; renders D's `Question`; hands confirmed `Profile` to B |
+| **B · Plan board UI** (right panel) | `components/plan/`, `components/audit/` | Renders `PlanResult` + `CardText` from the `/api/plan` event stream; shows `RunManifest` |
+| **C · AI pipeline & reproducibility** | `lib/apertus/` (client, tools, prompts, recorder), `app/api/`, `lib/run-record/`, `cli/` | Wraps Apertus, calls D's engine, emits stream events, run record, replay |
+| **D · Knowledge, rules & evaluation** | `packs/`, `lib/engine/`, `eval/`, `fixtures/` | Packs, engine (`nextQuestions`, `evaluate`, `layout`), `fixtures/giulia-plan.json` that UIs build against |
+| **Shared** | `lib/schemas/` (Zod), `docs/`, root config | See rule below |
+
+**`lib/schemas/` change rule:** a schema change is its own small PR (no feature code mixed in), announced in the team chat, and needs approval from **all four** tracks before merge. Core types: `Fact`, `Profile`, `Question`, `Pack`, `Step`, `Rule`, `Source`, `Justification`, `PlanResult`, `CardText`, `RunManifest`, and the stream events `facts_locked`, `pack_loaded`, `rules_evaluated`, `layout_ready`, `card_explained`, `run_record_ready`.
+
+Need a change in another track's folder? Open an issue or ask the owner; if you make it yourself, the owner must review the PR.
+
+## 3. Setup and commands
+
+Intended commands (they will work once track C scaffolds the repo; check `package.json` scripts as the real source):
+
+```bash
+pnpm install          # Node 20+, pnpm
+cp .env.example .env.local   # then fill in values from the team password manager
+pnpm dev              # Next.js dev server
+CIVICH_MOCK=1 pnpm dev   # offline: replays recorded Apertus responses, no API key needed
+pnpm lint             # ESLint
+pnpm typecheck        # tsc --noEmit
+pnpm test             # Vitest (unit + schema + engine)
+pnpm e2e              # Playwright (runs in mock mode)
+pnpm format           # Prettier --write
+pnpm eval             # persona evaluation → eval/results.md (track D)
+npx civich replay plan-bundle.json   # re-run a plan bundle and compare
+```
+
+`.env.example` (committed, no values) / `.env.local` (never committed):
+
+| Var | Purpose |
+|---|---|
+| `APERTUS_BASE_URL` | OpenAI-compatible endpoint of the hosted Apertus 1.5 API |
+| `APERTUS_API_KEY` | Secret. Server-only |
+| `APERTUS_MODEL` | Exact, pinned model ID (e.g. `swiss-ai/Apertus-v1.5-70B`) |
+| `CIVICH_MOCK` | `1` = use recorded responses; the demo must always work in this mode |
+| Provider display config (name, location, retention) | Feeds the trust bar; exact names decided at scaffold time |
+
+Before every push: `pnpm lint && pnpm typecheck && pnpm test`. UI changes also run `pnpm e2e`.
+
+## 4. Workflow
+
+**Issue → branch → PR → review → rebase → merge.** No work without an issue.
+
+- **User story** (`type:user-story`): title `US-<n>: <short title>` (US-1..US-19 from the plan). Holds the story and acceptance criteria. Not implemented directly; it is closed when all its sub-tasks are done.
+- **Sub-task** (`type:task`, or `type:bug` / `type:chore`): a GitHub **sub-issue** of its story, created from the *Sprint task* template. Title `<area short>: <imperative task>`, e.g. `engine: evaluate applies_if conditions with trace`. Technical tasks without a story write "None (technical task)" as parent.
+- **Labels:** one `type:*` (`user-story`, `task`, `bug`, `chore`), one or more `area:*` (`intake-ui`, `plan-board`, `ai-pipeline`, `knowledge-rules`, `trust-audit`, `infra`, `docs`), one `priority:*` (`must` = US-1..10, `should` = US-11..15, `could` = US-16..19). GitHub's default labels remain available.
+- **Branch:** `<type>/<issue#>-<slug>` from up-to-date `main`, e.g. `feat/42-answer-widgets`, `fix/57-quote-normalisation`.
+- **One PR per issue** by default, body contains `Closes #<n>` (the sub-task, not the story). A story is closed by several PRs via its sub-tasks.
+- **Small PRs, merged within the hour.** No long-lived branches. Split anything bigger than ~300 changed lines.
+- **`main` always runs**, in both real and `CIVICH_MOCK=1` mode. A PR that breaks it gets reverted, not patched forward slowly.
+- **Rebase, don't merge:** `git fetch && git rebase origin/main`; force-push only *your own* branch with `--force-with-lease`. **Never force-push `main`.** Squash-merge PRs.
+- **Review:** at least one approval from another dev; the folder owner must approve changes in their folder; schema PRs need all four. Reviewers respond within ~30 min, check the non-negotiables (section 1) first, then tests, then style. Author resolves every comment (fix or reply) before merge.
+- **Feature freeze at hour 16:** after that only bug fixes, polish, content, pitch. Checkpoints at h6, h12 (Giulia end to end, no mocks), freeze h16, rehearsal h20–22.
+
+**Board statuses (GitHub Project):**
+
+| Status | Move here when |
+|---|---|
+| Backlog | Issue created, not yet refined |
+| Ready | Acceptance criteria / definition of done written, estimated, unblocked |
+| In progress | You've self-assigned and created the branch (one or two items per person at a time) |
+| In review | PR opened and CI green |
+| Done | PR merged (automatic via `Closes #n`); story moves when its last sub-task does |
+
+### Commit messages
+
+[Conventional Commits](https://www.conventionalcommits.org): `<type>(<optional scope>): <subject>`. Types: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`. Subject imperative, lower case, no trailing period, **≤ 50 characters**. Body (optional) wraps at 72 and explains *why*. PR titles follow the same format.
+
+```text
+feat(intake): add canton picker answer widget
+fix(engine): treat missing fact as undecidable
+test(engine): cover giulia persona layout
+refactor(apertus): extract tool-call repair retry
+docs: document mock recording workflow
+chore(deps): add json-logic-js for pack rules
+```
+
+## 5. Templates
+
+**User story issue** (template: `.github/ISSUE_TEMPLATE/user_story.yml`):
+
+```markdown
+## Story
+As a <role>, I want <capability>, so that <benefit>.
+
+## Acceptance criteria
+- [ ] <observable, testable behaviour>
+- [ ] <edge case / error state>
+- [ ] Non-negotiables respected (no server storage, no PII in logs, …)
+
+## Notes
+Plan §<section>. Figma: <frame>. Depends on: #<n>.
+
+## Sub-tasks
+<!-- Added as GitHub sub-issues -->
+```
+
+**Sprint task** (template: `.github/ISSUE_TEMPLATE/sprint_task.yml`):
+
+```markdown
+### Parent user story
+#<story issue>  (or "None (technical task)")
+
+### Task description
+<What, concretely: files/modules, inputs → outputs, fixtures to use.>
+
+### Definition of done
+- [ ] <behaviour works as described>
+- [ ] Tests added: <unit / schema / e2e>
+- [ ] `pnpm lint && pnpm typecheck && pnpm test` pass
+
+### Estimated time
+2h
+```
+
+**PR body** (matches `.github/PULL_REQUEST_TEMPLATE.md`; fill every section):
+
+```markdown
+<One or two sentences: what this PR does and which user story it belongs to.>
+
+Closes #<n>
+
+## Changes
+- <main changes, grouped by module/component; why when not obvious>
+- **<anything that differs from the issue, in bold; update the issue too>**
+
+## For the team
+- <new helpers/fixtures to reuse, schema impacts, conflicts with open PRs, follow-ups> (or "Nothing")
+
+## Status of the definition of done
+- [x] <copied from the issue>
+
+## Testing
+- <tests added and what they cover; screenshots/video for UI>
+
+`pnpm lint && pnpm typecheck && pnpm test` passes locally.
+
+## AI usage
+Implemented with AI. Reviewed by me.
+```
+
+## 6. Coding standards
+
+**TypeScript & structure**
+- `strict: true` plus `noUncheckedIndexedAccess`; no `any`, no `@ts-ignore` (use `@ts-expect-error` with a reason if truly needed). Types are inferred from Zod (`z.infer`), not declared twice.
+- Server Components by default; `"use client"` only where interaction needs it. Business logic lives in `lib/`, not in components or route handlers.
+- The engine (`lib/engine/`) is pure: no I/O, no `Date.now()` (pass the reference date in), no randomness.
+- Small modules with one job; name things after the plan's vocabulary (fact, pack, step, card, justification, run record).
+
+**Zod at every boundary.** Parse (not cast) every value that crosses a boundary: API request/response bodies, stream events, Apertus tool-call arguments (one automatic repair retry, then a typed error), pack YAML at load, IndexedDB reads, replay bundles, env vars (`lib/env.ts`, fails fast at startup).
+
+**Secrets.** `APERTUS_API_KEY` is read only in server code (`import "server-only"` in `lib/apertus/`). Never prefix secrets with `NEXT_PUBLIC_`. Never commit `.env*` files other than `.env.example`.
+
+**Errors.** Route handlers return typed error responses (`{ error: { code, message } }`) with correct status codes and no stack traces or user data. The UI shows an empty, loading and error state for every async view; if Apertus is unreachable, say so and offer demo (mock) mode. Never swallow errors silently.
+
+**Accessibility: WCAG 2.2 AA.** Semantic HTML first, shadcn/Radix primitives for interactive widgets, everything keyboard-operable with visible focus, labels on every input, contrast ≥ 4.5:1, status changes announced (`aria-live` for the build timeline and plan diff), meaning never conveyed by colour alone (badges carry text/icons), respects `prefers-reduced-motion`. The demo must be passable keyboard-only.
+
+**i18n-ready.** No user-facing strings inlined in components; keep them in a message catalogue keyed by ID (EN first; DE/FR/IT are US-17). Format dates/money with `Intl` (`de-CH` style dates, CHF). Quoted sources stay in their original language.
+
+**Security (OWASP Top 10 mindset).**
+- Validate and size-limit all input (upload type + size, text length); resize images ≤ 1024 px and strip EXIF in the browser before upload.
+- Treat model output as untrusted: render as text, never `dangerouslySetInnerHTML`; links from model output only if they match a pack source URL.
+- Treat user text and document content as untrusted prompt input: keep system prompts and tool schemas authoritative, never let user content change which tools run or which steps exist.
+- Strict CSP and security headers (`next.config` headers): no inline scripts beyond Next's nonce, `connect-src` limited to our own API.
+- Dependencies: pin via `pnpm-lock.yaml`, prefer well-maintained packages, run `pnpm audit` before freeze; each new dependency is justified in the PR ("For the team").
+
+**Privacy by design (nDSG / GDPR minimisation).** Collect only facts a pack rule uses; documents are sent once, read, discarded; extracted fields not confirmed are dropped. The run record and replay bundle include confirmed facts but **never documents or images**. "Forget me" wipes IndexedDB completely. The upload consent sheet states where the data goes *before* sending (from config).
+
+**Testing pyramid** (Vitest for unit/schema, Playwright for e2e, all runnable in `CIVICH_MOCK=1`):
+- **Must be tested:** every engine function (`nextQuestions`, `evaluate` incl. included/excluded/undecidable + trace, `layout` incl. dates and parallel stacks); every schema (valid fixture parses, invalid one fails); the quote check; run-record hashing/canonical JSON; pack loading (every pack in `packs/` validates and every `sources` ref resolves to a snapshot whose sha256 matches).
+- **Persona eval** (`eval/`): 6–10 personas with expected steps; results committed to `eval/results.md`. Giulia must stay green.
+- **E2E happy path:** Giulia (text → questions → permit upload → board → drawer justification → audit panel) in mock mode.
+- Components: test behaviour, not markup snapshots. Bug fixes start with a failing test.
+
+**Determinism & reproducibility.**
+- Temperature 0, seed if the host supports it, model ID pinned via `APERTUS_MODEL` and recorded in every run record.
+- Prompts are files (e.g. `lib/apertus/prompts/explain.v6.md`), versioned in the filename; never edit a released version in place, add a new one. Their sha256 goes into the run record.
+- Packs carry a semver `version`; any rule/step change bumps it. Source snapshots are text files with `fetched` date and `sha256` recorded in the pack.
+- Run records use canonical JSON (sorted keys) before hashing. Replay must report "identical plan structure" for the same bundle.
+- Mock recordings contain no real personal data (use personas).
+
+**Procedure pack authoring** (`packs/<pack-id>/`: YAML pack + `sources/` snapshots; track D owns):
+- Every `fact` has `id`, `type`, `question` and `why`. Every `step` has `id`, `title`, `phase`, `applies_if` (JSONLogic), `after`, `deadline`, `fee`, `office`, `documents`, `subtasks`, `sources`.
+- Every step cites ≥ 1 source. Every source has `url`, `fetched`, `snapshot` path and `sha256` of the snapshot file. Snapshots are the plain text as fetched; never edit them (re-fetch and re-hash instead).
+- Figures (fees, deadlines) come from a source, never from memory or the model. If it can't be sourced, the step is left undecidable (⚠ Unverified) or the field is omitted.
+- A pack change gets reviewed by one other dev plus a green `pnpm test` and `pnpm eval`.
+
+**AI-usage attribution.** Any file written or substantially edited with an AI tool gets a header comment on its first line naming that AI, matching the PR template:
+`// Co-authored-by: <AI name> <email>` in TS/JS, `# Co-authored-by: …` in YAML, `<!-- Co-authored-by: … -->` in Markdown (e.g. `Claude Code <noreply@anthropic.com>`). Add a line per AI; keep existing ones. The PR's "AI usage" section states it; the human author has reviewed every line they merge.
+
+### Definition of Done (every PR)
+- [ ] Issue's acceptance criteria / definition of done met and ticked in the PR
+- [ ] `pnpm lint && pnpm typecheck && pnpm test` pass; `pnpm e2e` for UI changes; `pnpm eval` for pack/engine/prompt changes
+- [ ] New logic has tests; boundaries parse with Zod
+- [ ] Non-negotiables hold (section 1); no secrets, no PII in logs
+- [ ] Works in `CIVICH_MOCK=1`; empty/loading/error states exist for new UI; keyboard and contrast checked
+- [ ] Strings in the message catalogue; AI attribution headers present
+- [ ] PR body follows the template; reviewed and approved per section 4; rebased on `main`
+
+## 7. Hard limits for agents
+
+Each guardrail comes with what to do instead:
+- **Secrets:** keep keys in `.env.local` / the password manager; commit only `.env.example` with empty values. If you see a secret in a diff, stop and tell the human.
+- **Schemas:** change data shapes only through a dedicated `lib/schemas/` PR (section 2); parse with the existing schema rather than casting or widening types.
+- **Ownership:** stay inside the folders your issue's track owns; for anything else, open an issue or ask the owner.
+- **Dependencies:** use what's in `package.json`; propose a new package in the PR with the reason, size and maintenance status.
+- **Knowledge:** every source, quote, fee, deadline, office and rule comes from a fetched, snapshotted official page. When you can't find one, mark it unverified and ask; inventing or paraphrasing-as-quote is the one failure that breaks the product's promise.
+- **History:** rebase your own branch; leave `main` history untouched and merges to humans after review.
+- **Scope:** do the issue's task; note unrelated problems as new issues instead of fixing them in the same PR.
