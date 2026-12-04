@@ -7,12 +7,14 @@ import { createHash } from "node:crypto";
  * round-trip form. Every hash in a run record is the sha256 of this string, so
  * the same input must always produce the same bytes.
  *
- * `undefined` object properties are dropped, like `JSON.stringify`. Anything
- * JSON cannot represent (functions, symbols, BigInt, NaN, Infinity) throws
- * rather than being silently coerced.
+ * `undefined` object properties are dropped and array holes become `null`, like
+ * `JSON.stringify`. Anything JSON cannot represent (functions, symbols, BigInt,
+ * NaN, Infinity, a top-level `undefined`, cycles) throws rather than being
+ * silently coerced, and so do non-plain objects (Date, Map, Set, Buffer, class
+ * instances), which would otherwise all hash as `{}`.
  */
 export function canonicalJson(value: unknown): string {
-  return serialize(value, []);
+  return serialize(value, [], []);
 }
 
 /** sha256 as lowercase hex. Strings are hashed as UTF-8; bytes are hashed as given. */
@@ -22,7 +24,11 @@ export function sha256(data: string | Uint8Array): string {
   return hash.digest("hex");
 }
 
-function serialize(value: unknown, path: string[]): string {
+function serialize(
+  value: unknown,
+  path: string[],
+  ancestors: object[],
+): string {
   if (value === null) return "null";
 
   switch (typeof value) {
@@ -45,12 +51,37 @@ function serialize(value: unknown, path: string[]): string {
       );
   }
 
+  // Only ancestors count: the same object shared by two branches is fine.
+  if (ancestors.includes(value)) {
+    throw new CanonicalJsonError("cycle detected", path);
+  }
+  const inside = [...ancestors, value];
+
   if (Array.isArray(value)) {
-    const items = value.map((item, index) =>
+    const items: string[] = [];
+    // An index loop, not map(): map() skips holes and would emit "[1,,2]".
+    for (let index = 0; index < value.length; index++) {
+      const item: unknown = value[index];
       // Array holes and undefined members become null, like JSON.stringify.
-      item === undefined ? "null" : serialize(item, [...path, String(index)]),
-    );
+      items.push(
+        item === undefined
+          ? "null"
+          : serialize(item, [...path, String(index)], inside),
+      );
+    }
     return `[${items.join(",")}]`;
+  }
+
+  // Date, Map, Set, Buffer, class instances... would otherwise all hash as
+  // "{}" and collide; the caller must convert them to plain JSON first.
+  const proto: unknown = Object.getPrototypeOf(value);
+  if (proto !== Object.prototype && proto !== null) {
+    const name = (value as { constructor?: { name?: unknown } }).constructor
+      ?.name;
+    throw new CanonicalJsonError(
+      `cannot canonicalise a ${typeof name === "string" && name !== "" ? name : "non-plain object"}`,
+      path,
+    );
   }
 
   const entries = Object.entries(value as Record<string, unknown>)
@@ -60,7 +91,7 @@ function serialize(value: unknown, path: string[]): string {
 
   const members = entries.map(
     ([key, member]) =>
-      `${JSON.stringify(key)}:${serialize(member, [...path, key])}`,
+      `${JSON.stringify(key)}:${serialize(member, [...path, key], inside)}`,
   );
   return `{${members.join(",")}}`;
 }
