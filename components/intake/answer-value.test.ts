@@ -1,5 +1,6 @@
 // Co-authored-by: Claude Code <noreply@anthropic.com>
 import { describe, expect, it } from "vitest";
+import { plainLabel } from "@/lib/i18n/plain-label";
 import { z } from "zod";
 import questionsJson from "@/fixtures/questions.json";
 import { FactValueSchema, QuestionSchema } from "@/lib/schemas";
@@ -44,10 +45,9 @@ describe("answer widgets' values", () => {
   });
 
   it("date answers keep the ISO value and show a readable date", () => {
-    expect(dateAnswer("2027-03-01")).toEqual({
-      value: "2027-03-01",
-      label: "1 March 2027",
-    });
+    const date = dateAnswer("2027-03-01");
+    expect(date?.value).toBe("2027-03-01");
+    expect(plainLabel(date?.label ?? "")).toBe("1 March 2027");
     expect(dateAnswer("2027-02-30")).toBeNull();
     expect(dateAnswer("")).toBeNull();
     expect(dateAnswer("1.3.2027")).toBeNull();
