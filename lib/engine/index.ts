@@ -8,3 +8,9 @@ export {
   type PackProblem,
 } from "./pack-errors";
 export { checkPackReferences } from "./pack-references";
+export { evaluate } from "./evaluate";
+export {
+  evaluateRule,
+  RuleEvaluationError,
+  type RuleEvaluation,
+} from "./three-valued";
