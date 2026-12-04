@@ -1,13 +1,22 @@
 // Co-authored-by: Claude Code <noreply@anthropic.com>
 // Top-level intake flow: home (full width) → conversation + steps (50/50
 // split, Figma v2 36:151). The conversation runs on fixture data
-// (demo-script.ts) until /api/intake is wired (#53); the steps panel content
-// is #112.
+// (demo-script.ts) until /api/intake is wired (#53); once it is done, the
+// steps panel shows Giulia's plan from fixtures until /api/plan is wired (#69).
 "use client";
 
 import { useEffect, useReducer, useRef } from "react";
 import { SiteFooter } from "@/app/(main)/_components/site-footer";
 import { SiteHeader } from "@/app/(main)/_components/site-header";
+import {
+  giuliaMoveDate,
+  giuliaOffices,
+  giuliaPlan,
+  giuliaSteps,
+  giuliaTo,
+} from "@/components/plan/giulia-demo";
+import { PlanBoard } from "@/components/plan/plan-board";
+import { localToday } from "@/components/plan/plan-format";
 import { messages } from "@/lib/i18n/messages";
 import { AnswerPills, AnswerWidget } from "./answer-widgets";
 import { AssistantMessage, UserBubble } from "./chat-messages";
@@ -127,8 +136,22 @@ export function IntakeApp() {
         </section>
         <section
           aria-label={messages.steps.regionLabel}
-          className="bg-background px-12 pt-10 pb-8"
-        />
+          className="overflow-y-auto bg-background px-6 pt-10 pb-14 md:px-12"
+        >
+          {state.phase === "done" ? (
+            <PlanBoard
+              layout={giuliaPlan.layout}
+              cards={giuliaPlan.cards}
+              steps={giuliaSteps}
+              progress={{}}
+              evaluation={giuliaPlan.evaluation}
+              offices={giuliaOffices}
+              anchorDate={giuliaMoveDate}
+              today={localToday()}
+              to={giuliaTo}
+            />
+          ) : null}
+        </section>
       </div>
     </>
   );

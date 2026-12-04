@@ -260,8 +260,7 @@
         "phase": "before_move",
         "lane": 0,
         "row": 0,
-        "due": "2027-02-23",
-        "dueRule": "move_date − 6 days"
+        "due": null
       },
       {
         "stepId": "health_insurer",
@@ -355,7 +354,7 @@
             "sha256": "fc70fafc166826de9ce15cc770696561326394951e0d59b4dce9447c2cf2360b"
           }
         ],
-        "conclusion": "Everyone who moves can have their mail forwarded. Swiss Post asks for the order four working days before the move, so send it by 23 February.",
+        "conclusion": "Everyone who moves can have their mail forwarded. Swiss Post asks for the order four working days before the move.",
         "conclusion_by": "apertus",
         "quotes_verified": true
       },
