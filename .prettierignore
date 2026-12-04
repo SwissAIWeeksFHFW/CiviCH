@@ -1,0 +1,11 @@
+pnpm-lock.yaml
+.next/
+node_modules/
+coverage/
+playwright-report/
+test-results/
+# Source snapshots must stay byte-for-byte as fetched (sha256 in the pack).
+packs/**/sources/
+fixtures/apertus/
+# Docs are hand-formatted for now; opt them in with a separate team-agreed PR.
+*.md
