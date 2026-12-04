@@ -7,13 +7,13 @@
 # of Vaud is a single cantonal office since late 2022, so there is no
 # commune-by-commune branch here.
 id: vd-marriage
-version: 0.1.0
+version: 0.2.0
 title: Se marier dans le canton de Vaud
 anchor: wedding_date
 
 phases:
   - id: before_wedding
-    label: Avant le mariage
+    label: Jusqu'au mariage
   - id: after_wedding
     label: Après le mariage
 
@@ -21,7 +21,7 @@ facts:
   - id: wedding_date
     type: date
     question: Quand souhaitez-vous célébrer votre mariage ?
-    why: La clôture de la procédure préparatoire doit avoir lieu au plus tard 3 mois avant la célébration, et les disponibilités de rendez-vous sont d'environ 2 mois.
+    why: La célébration doit avoir lieu au plus tard 3 mois après la clôture de la procédure préparatoire, donc la clôture se fait au plus tôt 3 mois avant cette date, et les disponibilités de rendez-vous sont d'environ 2 mois.
   - id: wedding_canton
     type: choice
     question: Où souhaitez-vous célébrer votre mariage ?
@@ -67,6 +67,12 @@ steps:
   - id: pre_reserve_date
     title: Préréserver une date et une salle de mariage
     phase: before_wedding
+    # Narrower than the source on purpose. It also allows people "déjà
+    # enregistrées dans le registre informatisé de l'état civil", which nobody
+    # can reliably answer about themselves, so the rule keys on nationality
+    # and the register alternative is a subtask. Excluding someone who could
+    # have pre-reserved costs them a convenience; including someone who cannot
+    # would put a step on the board that the office refuses.
     applies_if:
       and:
         - "==": [{ var: wedding_canton }, vaud]
@@ -99,19 +105,21 @@ steps:
   - id: close_ppm
     title: Clôturer la procédure préparatoire au mariage
     phase: before_wedding
-    # "La célébration du mariage peut avoir lieu au plus tard 3 mois après la
-    # clôture de la procédure préparatoire": the closure is therefore due at
-    # most 3 months before the celebration.
+    # No deadline field. "La célébration du mariage peut avoir lieu au plus
+    # tard 3 mois après la clôture de la procédure préparatoire" bounds the
+    # closure from BELOW: it must happen no earlier than 3 months before the
+    # wedding, or the procedure expires before the ceremony. `DeadlineSchema`
+    # can only say "due by", and a due-by date here would tell the couple to
+    # close early, which is the one thing that breaks their wedding. The rule
+    # is a subtask until the schema can express "not before".
     applies_if: true
     after: [open_ppm]
-    deadline:
-      relative_to: wedding_date
-      days: -90
     office: vd_etat_civil
     how: in_person
     documents:
       - Une pièce d'identité valide pour chaque fiancé-e (un permis de séjour ne suffit pas)
     subtasks:
+      - "Clôturer la procédure au plus tôt 3 mois avant la date du mariage : la célébration peut avoir lieu au plus tard 3 mois après la clôture"
       - Arriver avec 2 dates de mariage souhaitées si la célébration a lieu dans le canton de Vaud et qu'aucune préréservation n'a été fixée
       - Signer la déclaration relative aux conditions du mariage et recevoir l'avis de fin de procédure (entretien d'environ 30 minutes)
       - Payer le montant du mariage indiqué dans la convocation, pour ne pas avoir à le faire le jour de l'union
@@ -144,7 +152,9 @@ steps:
     title: Célébrer le mariage
     phase: before_wedding
     applies_if: true
-    after: [close_ppm]
+    # The permit is listed too: the fiancé-e must be allowed into Switzerland
+    # before the ceremony. `layout` drops the edge when that step is excluded.
+    after: [close_ppm, residence_permit_for_marriage]
     deadline:
       relative_to: wedding_date
       days: 0

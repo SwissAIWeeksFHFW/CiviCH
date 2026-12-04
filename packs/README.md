@@ -94,13 +94,23 @@ cantonal office since late 2022, so there is no commune-by-commune branch.
 | Fiancé living abroad (SPOP) | `vd-sejour-en-vue-de-mariage` |
 
 Choices made where the sources say nothing or disagree:
-- **Anchor `wedding_date`.** The only deadline the sources state as a day count
-  is "la célébration du mariage peut avoir lieu au plus tard 3 mois après la
-  clôture de la procédure préparatoire", so `close_ppm` is due `days: -90`
-  before the wedding and `celebrate_wedding` on the day itself.
-- **No deadline on `open_ppm`.** "Prochaines disponibilités dans 2 mois" is
-  appointment availability, not a legal limit, and "au plus tôt 1 an avant" is
-  an earliest date, not a due date. Both are subtasks instead.
+- **Anchor `wedding_date`, and only one step carries a deadline.**
+  `celebrate_wedding` is due on the day itself. Nothing else has one, because
+  **every other date in these sources is an earliest date, not a due date**,
+  and `DeadlineSchema` can only say "due by":
+  - "la célébration du mariage peut avoir lieu au plus tard 3 mois **après** la
+    clôture de la procédure préparatoire" bounds the *closure* from below: it
+    must happen no earlier than 3 months before the wedding. Encoding it as
+    `days: -90` (as v0.1.0 of this pack did) inverts it and tells the couple to
+    close early — which expires the procedure before the ceremony. It is a
+    subtask of `close_ppm` instead, and `pack.test.ts` asserts that the step has
+    no deadline, so the inversion cannot come back.
+  - "Prochaines disponibilités dans 2 mois" is appointment availability, not a
+    legal limit, and "au plus tôt 1 an avant" is explicitly an earliest date.
+    Both are subtasks.
+
+  A "not before" date on the board needs `DeadlineSchema` to express it, which
+  is a `lib/schemas/` change and so its own PR.
 - **Fee.** `FeeSchema` holds one amount, so `open_ppm` carries `chf: 250` with
   the range "entre CHF 250.– et CHF 500.–" and the possible extra costs in the
   note. The wedding itself has no fee field: the amount is "indiqué dans la
@@ -120,8 +130,15 @@ Choices made where the sources say nothing or disagree:
   automatically. `notify_after_marriage` lists the ones you must do yourself
   and states the automatic ones as a subtask, citing both pages.
 
+One ordering constraint is not in the sources but follows from them:
+`celebrate_wedding` comes after `residence_permit_for_marriage` as well as
+`close_ppm`, because a fiancé-e living abroad has to be allowed into the country
+before the ceremony. `layout` drops the edge when the permit step is excluded,
+so it costs nothing for couples already in Switzerland.
+
 `packs/vd-marriage/pack.test.ts` runs the real engine (`evaluate`, `layout`,
 `nextQuestions`) over the persona Noémie & Samir, checks the status of all 8
-steps, the two deadline dates, the order of the appointment chain, and that a
-set of facts with gaps leaves the dependent steps **undecidable** instead of
-dropping them.
+steps, the ceremony date, that `close_ppm` has no due date and states its window
+as a subtask, the order of the appointment chain, that the permit comes before
+the ceremony for a fiancé-e abroad, and that a set of facts with gaps leaves the
+dependent steps **undecidable** instead of dropping them.

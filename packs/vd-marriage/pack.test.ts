@@ -77,19 +77,28 @@ describe("packs/vd-marriage for Noémie and Samir", () => {
     });
   });
 
-  it("counts the closure deadline back from the wedding: 14 March 2027", () => {
+  it("dates the ceremony and gives the closure no due date", () => {
     const plan = layout(pack, evaluate(pack, noemie), noemie);
 
-    expect(pack.steps.find((s) => s.id === "close_ppm")?.deadline).toEqual({
-      relative_to: "wedding_date",
-      days: -90,
-    });
-    expect(plan.nodes.find((n) => n.stepId === "close_ppm")?.due).toBe(
-      "2027-03-14",
-    );
     expect(plan.nodes.find((n) => n.stepId === "celebrate_wedding")?.due).toBe(
       "2027-06-12",
     );
+    // The sources bound the closure from below ("la célébration au plus tard
+    // 3 mois APRÈS la clôture"), and DeadlineSchema can only say "due by". A
+    // due-by date here would tell the couple to close early, which expires
+    // the procedure before the wedding, so there must be no deadline at all.
+    expect(
+      pack.steps.find((s) => s.id === "close_ppm")?.deadline,
+    ).toBeUndefined();
+    expect(plan.nodes.find((n) => n.stepId === "close_ppm")?.due).toBeNull();
+  });
+
+  it("states the closure window as a subtask instead", () => {
+    const closure = pack.steps.find((s) => s.id === "close_ppm");
+
+    expect(
+      closure?.subtasks.some((t) => /au plus t\u00f4t 3 mois/.test(t)),
+    ).toBe(true);
   });
 
   it("puts the appointment chain in order", () => {
@@ -102,6 +111,24 @@ describe("packs/vd-marriage for Noémie and Samir", () => {
     );
     expect(order.indexOf("celebrate_wedding")).toBeLessThan(
       order.indexOf("update_documents"),
+    );
+  });
+
+  it("waits for the residence permit before the ceremony", () => {
+    const jonas = [
+      fact("wedding_date", "2027-09-04"),
+      fact("wedding_canton", "other_canton"),
+      fact("both_swiss", true),
+      fact("fiance_abroad", true),
+      fact("common_surname", false),
+    ];
+    const plan = layout(pack, evaluate(pack, jonas), jonas);
+    const order = plan.nodes.map((n) => n.stepId);
+
+    // A fiancé-e abroad has to be allowed into the country first, so the two
+    // must not sit side by side on the board.
+    expect(order.indexOf("residence_permit_for_marriage")).toBeLessThan(
+      order.indexOf("celebrate_wedding"),
     );
   });
 
