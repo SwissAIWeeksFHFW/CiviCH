@@ -1,0 +1,111 @@
+// Co-authored-by: Claude Code <noreply@anthropic.com>
+import { describe, expect, it } from "vitest";
+import {
+  ApiErrorSchema,
+  type CardText,
+  type PlanLayout,
+  PlanEventSchema,
+  PlanResultSchema,
+} from "@/lib/schemas";
+import {
+  justificationExample,
+  runManifestExample,
+} from "./examples/justification.example";
+
+const layout: PlanLayout = {
+  phases: [{ id: "after", label: "After you move", stepIds: ["register_dog"] }],
+  nodes: [
+    { stepId: "register_dog", phase: "after", lane: 0, row: 0, due: null },
+  ],
+  edges: [],
+  notNeeded: [],
+};
+
+const card: CardText = {
+  stepId: "register_dog",
+  cacheKey: "c".repeat(64),
+  summary: "Register your dog with your new commune.",
+  why: justificationExample,
+  tips: [],
+  flags: { droppedClaims: 0 },
+  mac: "d".repeat(64),
+};
+
+describe("PlanResultSchema", () => {
+  it("parses an AI-drafted result with no pack and no evaluation", () => {
+    const result = {
+      tier: "ai_drafted",
+      pack: null,
+      evaluation: null,
+      draft: {
+        phases: [{ id: "after", label: "After you move" }],
+        anchor: null,
+        steps: [
+          {
+            id: "register_dog",
+            title: "Register your dog",
+            phase: "after",
+            after: [],
+            office: "population_office",
+            documents: [],
+            subtasks: [],
+            sources: [],
+          },
+        ],
+        reasoning_summary: "Drafted from the official pages; not rule-checked.",
+      },
+      layout,
+      cards: { register_dog: card },
+      manifest: { ...runManifestExample, tier: "ai_drafted", pack: null },
+    };
+    expect(PlanResultSchema.parse(result)).toEqual(result);
+  });
+});
+
+describe("PlanEventSchema", () => {
+  it("parses a full rule-checked stream, one NDJSON line per event", () => {
+    const events = [
+      { type: "facts_locked", factsHash: "a".repeat(64), count: 2 },
+      {
+        type: "pack_loaded",
+        pack: runManifestExample.pack,
+        tier: "rule_checked",
+        sourceCount: 1,
+      },
+      { type: "rules_evaluated", evaluation: { decisions: [] } },
+      {
+        type: "layout_ready",
+        layout,
+        titles: { register_dog: "Register your dog" },
+      },
+      { type: "card_explained", card, cached: false },
+      { type: "run_record_ready", manifest: runManifestExample },
+      {
+        type: "error",
+        code: "apertus_timeout",
+        message: "Apertus did not answer in time.",
+        stepId: "register_dog",
+      },
+    ];
+    const ndjson = events.map((e) => JSON.stringify(e)).join("\n");
+    const parsed = ndjson
+      .split("\n")
+      .map((line) => PlanEventSchema.parse(JSON.parse(line)));
+    expect(parsed.map((e) => e.type)).toEqual(events.map((e) => e.type));
+  });
+
+  it("rejects unknown event types and unknown error codes", () => {
+    expect(PlanEventSchema.safeParse({ type: "done" }).success).toBe(false);
+    expect(
+      PlanEventSchema.safeParse({ type: "error", code: "oops", message: "" })
+        .success,
+    ).toBe(false);
+  });
+});
+
+describe("ApiErrorSchema", () => {
+  it("parses a typed error body", () => {
+    const body = { error: { code: "unknown_pack", message: "No such pack." } };
+    expect(ApiErrorSchema.parse(body)).toEqual(body);
+  });
+});
