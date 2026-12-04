@@ -14,3 +14,9 @@ export {
   RuleEvaluationError,
   type RuleEvaluation,
 } from "./three-valued";
+export {
+  layout,
+  LayoutError,
+  type LayoutErrorReason,
+  layoutSteps,
+} from "./layout";
