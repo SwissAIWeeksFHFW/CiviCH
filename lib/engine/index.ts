@@ -19,6 +19,11 @@ export {
   layoutSteps,
 } from "./layout";
 export { loadPack, type LoadPackOptions } from "./load-pack";
+export {
+  loadSourceSet,
+  type LoadedSourceSet,
+  type LoadSourceSetOptions,
+} from "./load-source-set";
 export { nextQuestions } from "./next-questions";
 export {
   PackLoadError,

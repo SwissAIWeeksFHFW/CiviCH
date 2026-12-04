@@ -7,6 +7,8 @@ export type PackLoadReason =
   | "pack_unreadable"
   | "invalid_pack_id"
   | "invalid_yaml"
+  /** A source set's sources.json is not valid JSON. */
+  | "invalid_json"
   | "schema_invalid"
   | "references_invalid"
   | "snapshot_missing"
@@ -55,10 +57,12 @@ export class PackLoadError extends Error {
 }
 
 const REASON_SUMMARY: Record<PackLoadReason, string> = {
-  pack_not_found: "no pack.yaml found",
+  // A source set has no pack.yaml, so this message covers both kinds of load.
+  pack_not_found: "the pack or source set was not found",
   pack_unreadable: "pack directory could not be read",
   invalid_pack_id: "invalid pack id",
   invalid_yaml: "pack.yaml is not valid YAML",
+  invalid_json: "sources.json is not valid JSON",
   schema_invalid: "pack.yaml does not match the Pack schema",
   references_invalid: "pack.yaml has broken references",
   snapshot_missing: "a source snapshot is missing",

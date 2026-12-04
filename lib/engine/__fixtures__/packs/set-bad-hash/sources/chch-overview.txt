@@ -1,0 +1,3 @@
+chch-overview
+
+The resident must report the move to the Contrôle des habitants of the new commune. This snapshot is fixture text, long enough to look like a real page of official instructions for the loader tests to work on.

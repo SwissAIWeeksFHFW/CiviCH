@@ -1,0 +1,11 @@
+[
+  {
+    "id": "chch-overview",
+    "title": "Overview",
+    "publisher": "Fixture Office",
+    "url": "not-a-url",
+    "snapshot": "sources/chch-overview.txt",
+    "fetched": "2026-12-04",
+    "sha256": "nope"
+  }
+]

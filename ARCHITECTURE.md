@@ -350,8 +350,8 @@ packs/
     sources/
       vd-san-changement-adresse.txt   # plain-text snapshot of the official page (French)
       …
-  marriage/ …
-  citizenship/sources/ …   # AI-drafted tier: sources only, no rules
+  vd-marriage/ …
+  vd-citizenship/sources/ …   # AI-drafted tier: sources only, no rules (loadSourceSet)
 ```
 
 - **Schema:** `pack.yaml` is parsed and validated against `PackSchema` (section 4). Conditions are JSONLogic, evaluated with `json-logic-js`.
