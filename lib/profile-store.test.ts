@@ -4,28 +4,38 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createProfileStore,
   DB_NAME,
+  ForgetMeBlockedError,
   indexedDbStorage,
   memoryStorage,
   type ProfileChangedEvent,
+  type ProfileStorage,
+  withMemoryFallback,
 } from "@/lib/profile-store";
-import type { Fact } from "@/lib/schemas";
+import type { ConfirmedFact, Fact } from "@/lib/schemas";
 
-const fact = (id: string, value: Fact["value"], confirmed = true): Fact => ({
+const fact = (id: string, value: Fact["value"]): ConfirmedFact => ({
   id,
   value,
   source: "user",
-  confirmed,
+  confirmed: true,
 });
 
 const T0 = new Date("2026-12-04T10:00:00.000Z");
 
-/** A store over a fresh, isolated IndexedDB with a fixed clock. */
-function setup() {
+/**
+ * A store over a fresh, isolated IndexedDB with a fixed clock. `open()` gives
+ * another store on the same database: a reload, or a second tab.
+ */
+function setup(channelName: string | null = null) {
   const factory = new IDBFactory();
   let time = T0.getTime();
   const now = () => new Date((time += 1000));
   const open = () =>
-    createProfileStore({ storage: indexedDbStorage(factory), now });
+    createProfileStore({
+      storage: indexedDbStorage(factory),
+      now,
+      channelName,
+    });
   const store = open();
   const events: ProfileChangedEvent[] = [];
   store.subscribe((e) => events.push(e));
@@ -79,6 +89,26 @@ describe("profile store: facts", () => {
     expect((await open().getProfile()).facts).toEqual([fact("has_car", true)]);
   });
 
+  it("rejects an unconfirmed fact, saving nothing", async () => {
+    const { store, events } = setup();
+    const proposal = { ...fact("permit", "B"), confirmed: false } as never;
+    await expect(store.upsertFact(proposal)).rejects.toThrow();
+    expect((await store.getProfile()).facts).toEqual([]);
+    expect(events).toEqual([]);
+  });
+
+  it("returns copies, so changing them does not change the store", async () => {
+    const { store } = setup();
+    await store.upsertFact(fact("has_dog", true));
+    const profile = await store.getProfile();
+    profile.facts.push(fact("injected", 1));
+    profile.progress.x = "done";
+    expect(await store.getProfile()).toMatchObject({
+      facts: [fact("has_dog", true)],
+      progress: {},
+    });
+  });
+
   it("rejects a fact that does not match the schema, saving nothing", async () => {
     const { store, events } = setup();
     const bad = { id: "x", value: { nested: true }, source: "user" } as never;
@@ -120,11 +150,11 @@ describe("profile store: profile-changed", () => {
     expect(events[1]?.profile.facts).toEqual([fact("has_dog", true)]);
   });
 
-  it("fires when a fact is confirmed (same value, confirmed flips)", async () => {
+  it("fires when only the fact's source changes", async () => {
     const { store, events } = setup();
-    await store.upsertFact(fact("permit", "B", false));
-    await store.upsertFact(fact("permit", "B", true));
-    expect(events[1]?.fact?.new?.confirmed).toBe(true);
+    await store.upsertFact(fact("permit", "B"));
+    await store.upsertFact({ ...fact("permit", "B"), source: "document" });
+    expect(events[1]?.fact?.new?.source).toBe("document");
   });
 
   it("does not fire or save when nothing changes", async () => {
@@ -228,14 +258,18 @@ describe("profile store: forget me (clear)", () => {
 describe("profile store: storage", () => {
   it("drops a stored record that no longer matches the schema", async () => {
     const storage = memoryStorage();
-    await storage.write({ facts: "broken" } as never);
-    const store = createProfileStore({ storage, now: () => T0 });
+    await storage.update(() => ({ facts: "broken" }) as never);
+    const store = createProfileStore({
+      storage,
+      now: () => T0,
+      channelName: null,
+    });
     expect((await store.getProfile()).facts).toEqual([]);
   });
 
   it("falls back to memory when IndexedDB is unavailable", async () => {
     vi.stubGlobal("indexedDB", undefined);
-    const store = createProfileStore();
+    const store = createProfileStore({ channelName: null });
     expect(store.persistent).toBe(false);
     await store.upsertFact(fact("a", 1));
     expect((await store.getProfile()).facts).toEqual([fact("a", 1)]);
@@ -253,5 +287,91 @@ describe("profile store: privacy", () => {
     await store.removeFact("nationality");
     await store.forgetMe();
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe("profile store: several tabs", () => {
+  it("does not bring data back after another tab's forget me", async () => {
+    const { store: tabA, open } = setup();
+    const tabB = open();
+    await tabA.upsertFact(fact("nationality", "IT"));
+    await tabB.forgetMe();
+    await tabA.setStepDone("forward_mail", true);
+
+    expect((await open().getProfile()).facts).toEqual([]);
+  });
+
+  it("keeps another tab's edits", async () => {
+    const { store: tabA, open } = setup();
+    const tabB = open();
+    await tabA.getProfile();
+    await tabB.upsertFact(fact("permit", "B"));
+    await tabA.upsertFact(fact("has_dog", true));
+
+    expect((await open().getProfile()).facts.map((f) => f.id)).toEqual([
+      "permit",
+      "has_dog",
+    ]);
+  });
+
+  it("keeps both tabs' edits when they save at the same time", async () => {
+    const { store: tabA, open } = setup();
+    const tabB = open();
+    await Promise.all([
+      tabA.upsertFact(fact("a", 1)),
+      tabB.upsertFact(fact("b", 2)),
+      tabA.upsertFact(fact("c", 3)),
+      tabB.upsertFact(fact("d", 4)),
+    ]);
+    const ids = (await open().getProfile()).facts.map((f) => f.id).sort();
+    expect(ids).toEqual(["a", "b", "c", "d"]);
+  });
+
+  it("tells the other tab's subscribers about a change", async () => {
+    const { store: tabA, open } = setup(`civich-test-${Math.random()}`);
+    const tabB = open();
+    const received = new Promise<ProfileChangedEvent>((resolve) =>
+      tabB.subscribe(resolve),
+    );
+    await tabA.upsertFact(fact("has_car", true));
+
+    const event = await received;
+    expect(event.remote).toBe(true);
+    expect(event.profile.facts).toEqual([fact("has_car", true)]);
+  });
+});
+
+describe("profile store: storage failures", () => {
+  it("falls back to memory when IndexedDB cannot be opened", async () => {
+    const broken: ProfileStorage = {
+      persistent: true,
+      read: () => Promise.reject(new Error("open failed")),
+      update: () => Promise.reject(new Error("open failed")),
+      destroy: () => Promise.resolve(),
+    };
+    const store = createProfileStore({
+      storage: withMemoryFallback(broken),
+      channelName: null,
+    });
+    expect(store.persistent).toBe(true);
+    await store.upsertFact(fact("a", 1));
+    expect(store.persistent).toBe(false);
+    expect((await store.getProfile()).facts).toEqual([fact("a", 1)]);
+  });
+
+  it("rejects forget me instead of hanging when another tab blocks it", async () => {
+    const factory = new IDBFactory();
+    const store = createProfileStore({
+      storage: indexedDbStorage(factory, { blockedTimeoutMs: 20 }),
+      channelName: null,
+    });
+    await store.upsertFact(fact("a", 1));
+    // An old tab that never closes its connection on versionchange.
+    await new Promise<void>((resolve) => {
+      const request = factory.open(DB_NAME);
+      request.onsuccess = () => resolve();
+    });
+
+    await expect(store.forgetMe()).rejects.toBeInstanceOf(ForgetMeBlockedError);
   });
 });
