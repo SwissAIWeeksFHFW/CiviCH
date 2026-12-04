@@ -1,6 +1,8 @@
 // Co-authored-by: Claude Code <noreply@anthropic.com>
 // Header from Figma v2 (36:46 home, 36:138 chat): logo, Start over, language.
 import Image from "next/image";
+import logoMark from "@/public/brand/logo-mark.svg";
+import chevDown from "@/public/icons/chevdown.svg";
 import Link from "next/link";
 import { messages } from "@/lib/i18n/messages";
 
@@ -20,7 +22,7 @@ export function SiteHeader({ onStartOver }: SiteHeaderProps) {
         className="flex items-center gap-2.5 rounded-md focus-visible:outline-2 focus-visible:outline-offset-4"
       >
         <Image
-          src="/brand/logo-mark.svg"
+          src={logoMark}
           alt=""
           width={30}
           height={30}
@@ -66,7 +68,7 @@ function LanguageSelect() {
         </option>
       </select>
       <Image
-        src="/icons/chevdown.svg"
+        src={chevDown}
         alt=""
         width={16}
         height={16}

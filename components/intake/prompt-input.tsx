@@ -4,6 +4,7 @@
 "use client";
 
 import Image from "next/image";
+import sendIcon from "@/public/icons/send.svg";
 import { useId, useState } from "react";
 import { messages } from "@/lib/i18n/messages";
 
@@ -53,13 +54,7 @@ export function PromptInput({
         disabled={!trimmed}
         className="flex size-12 shrink-0 items-center justify-center rounded-full bg-primary focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
       >
-        <Image
-          src="/icons/send.svg"
-          alt=""
-          width={20}
-          height={20}
-          unoptimized
-        />
+        <Image src={sendIcon} alt="" width={20} height={20} unoptimized />
       </button>
     </form>
   );
