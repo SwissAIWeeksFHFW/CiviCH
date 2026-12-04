@@ -48,8 +48,24 @@ const RawEnvSchema = z
     CIVICH_PROVIDER_LOCATION: optionalText,
     CIVICH_PROVIDER_RETENTION: optionalText,
     CIVICH_PROVIDER_LOCATION_VERIFIED: flag,
+    CIVICH_RECORD: flag,
+    NODE_ENV: z.string().optional(),
   })
   .superRefine((env, ctx) => {
+    if (env.CIVICH_RECORD && env.CIVICH_MOCK) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["CIVICH_RECORD"],
+        message: "records live calls and cannot be used with CIVICH_MOCK=1",
+      });
+    }
+    if (env.CIVICH_RECORD && env.NODE_ENV === "production") {
+      ctx.addIssue({
+        code: "custom",
+        path: ["CIVICH_RECORD"],
+        message: "is for development only and refused in production",
+      });
+    }
     if (env.CIVICH_MOCK) return;
     const required = [
       "APERTUS_BASE_URL",
@@ -80,12 +96,18 @@ export type ServerEnv =
   | {
       mock: false;
       apertus: { baseUrl: string; apiKey: string; model: string };
+      /**
+       * Dev only: write every answered Apertus request to fixtures/apertus/
+       * for mock mode. Synthetic personas only; never real personal data.
+       */
+      record: boolean;
       cardKey: string;
       provider: ProviderConfig;
     }
   | {
       /** Recorded Apertus responses, no network and no key needed. */
       mock: true;
+      record: false;
       apertus: {
         baseUrl: string | undefined;
         apiKey: string | undefined;
@@ -127,6 +149,7 @@ export function parseEnv(raw: Record<string, string | undefined>): ServerEnv {
   if (env.CIVICH_MOCK) {
     return {
       mock: true,
+      record: false,
       apertus: {
         baseUrl: env.APERTUS_BASE_URL,
         apiKey: env.APERTUS_API_KEY,
@@ -152,6 +175,7 @@ export function parseEnv(raw: Record<string, string | undefined>): ServerEnv {
   }
   return {
     mock: false,
+    record: env.CIVICH_RECORD,
     apertus: {
       baseUrl: APERTUS_BASE_URL,
       apiKey: APERTUS_API_KEY,
