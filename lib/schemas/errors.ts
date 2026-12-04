@@ -11,6 +11,7 @@ export const ErrorCodeSchema = z.enum([
   "apertus_error",
   "apertus_unavailable",
   "apertus_timeout",
+  "internal_error",
 ]);
 export type ErrorCode = z.infer<typeof ErrorCodeSchema>;
 
