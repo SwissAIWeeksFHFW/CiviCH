@@ -1,6 +1,11 @@
 // Co-authored-by: Claude Code <noreply@anthropic.com>
 // English UI strings, keyed by screen. Components never inline user-facing
-// text; DE/FR/IT and the language switch come with #100.
+// text; DE/FR/IT and the language switch come with #100. Placeholders like
+// {from} are filled with format() from ./format.
+
+/** Locale for Intl date formatting, e.g. "1 March 2027". */
+export const locale = "en-CH";
+
 export const messages = {
   brand: {
     name: "CiviCH",
@@ -49,6 +54,39 @@ export const messages = {
     inputLabel: "Your answer",
     placeholder: "Type your answer…",
     you: "You said",
+    assistant: "CiviCH said",
+    confirmed:
+      "Got it. A few more questions, so I only show the steps that apply to you.",
+    correct: "No problem. What should I change? Tell me in your own words.",
+    demoNoUpdate:
+      "Thanks. In this demo I can't update facts from your words yet, so here is what I understood again.",
+    done: "That's all I need for now. Your steps will appear on the right.",
+  },
+  answers: {
+    yes: "Yes",
+    no: "No",
+    notQuite: "Not quite",
+    ok: "OK",
+    why: "Why I ask",
+    invalidDate: "Enter a full date.",
+  },
+  facts: {
+    title: "What I know about you",
+    hint: "Something wrong? Just tell me and I'll update your steps.",
+    route: "{from} → {to}",
+    fromDocument: "from your document",
+    /** Chip text for yes/no facts, by fact id. */
+    boolean: {
+      has_car: { yes: "Car", no: "No car" },
+      has_dog: { yes: "Dog", no: "No dog" },
+      has_children: { yes: "Children", no: "No children" },
+    },
+    booleanFallback: "{fact}: {answer}",
+  },
+  /** Fixture text standing in for Apertus until /api/intake is wired (#53). */
+  demo: {
+    restatement:
+      "So you're moving from Morges to Lausanne on 1 March 2027, with your car and your dog. Did I get that right?",
   },
   steps: {
     regionLabel: "Your steps",
