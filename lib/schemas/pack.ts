@@ -134,3 +134,11 @@ export const LoadedPackSchema = z.object({
   snapshots: z.record(IdSchema, z.string()),
 });
 export type LoadedPack = z.infer<typeof LoadedPackSchema>;
+
+/** Identifies the exact pack a run used. sha256 is the packHash. */
+export const PackRefSchema = z.object({
+  id: PackIdSchema,
+  version: SemverSchema,
+  sha256: Sha256Schema,
+});
+export type PackRef = z.infer<typeof PackRefSchema>;
