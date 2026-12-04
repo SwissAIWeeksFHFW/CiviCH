@@ -75,7 +75,8 @@ npx civich replay plan-bundle.json   # re-run a plan bundle and compare
 | `APERTUS_API_KEY` | Secret. Server-only. Locally in `.env.local`; in CI from the repo secret `APERTUS_KEY` |
 | `APERTUS_MODEL` | Exact, pinned model ID (e.g. `swiss-ai/Apertus-v1.5-70B`) |
 | `CIVICH_MOCK` | `1` = use recorded responses; the demo must always work in this mode |
-| Provider display config (name, location, retention) | Feeds the trust bar; exact names decided at scaffold time |
+| `CIVICH_CARD_KEY` | Secret HMAC key for cached cards (≥ 32 chars); generated at startup in mock mode |
+| `CIVICH_PROVIDER_NAME`, `CIVICH_PROVIDER_LOCATION`, `CIVICH_PROVIDER_RETENTION`, `CIVICH_PROVIDER_LOCATION_VERIFIED` | Feed the trust line and consent sheet; only name and location reach the browser; the 🇨🇭 badge needs `..._LOCATION_VERIFIED=true` |
 
 **API key in CI.** The GitHub Actions repository secret `APERTUS_KEY` holds the Apertus key; workflows map it to the app variable (`APERTUS_API_KEY: ${{ secrets.APERTUS_KEY }}`). Default CI jobs run with `CIVICH_MOCK=1` and no key; only explicitly gated jobs call live Apertus. Never echo, log or upload the key.
 
