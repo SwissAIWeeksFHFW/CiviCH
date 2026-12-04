@@ -97,10 +97,16 @@ jobs:
 
       # Endpoint capability probe (#29): synthetic prompts only, report goes
       # to the job summary and the log (the API cannot read summaries).
-      # Client tests against the live API follow in #31.
       - name: Probe Apertus endpoint
         shell: bash
         run: pnpm probe:apertus | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # callTool against the live API (#31): same synthetic request twice
+      # must give the same tool output. Prints only synthetic data.
+      - name: Apertus client (live)
+        env:
+          APERTUS_LIVE: "1"
+        run: pnpm vitest run lib/apertus/call-tool.live.test.ts
 
       - name: Unit tests (live mode)
         run: pnpm test
