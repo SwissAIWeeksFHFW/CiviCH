@@ -83,7 +83,7 @@ function parseSources(id: string, text: string): Source[] {
   try {
     raw = JSON.parse(text);
   } catch (cause) {
-    throw new PackLoadError(id, "invalid_yaml", [
+    throw new PackLoadError(id, "invalid_json", [
       {
         path: SOURCES_FILE,
         message: cause instanceof Error ? cause.message : "is not valid JSON",

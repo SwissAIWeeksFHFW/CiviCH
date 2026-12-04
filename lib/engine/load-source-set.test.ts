@@ -84,10 +84,12 @@ describe("loadSourceSet: a set that cannot be trusted", () => {
     expect(error.problems[0]?.path).toBe("sources.json");
   });
 
+  // Not "invalid_yaml": a source set has no YAML, and the wrong reason sends
+  // whoever debugs a broken sources.json looking for a file that isn't there.
   it("reports unparseable JSON", async () => {
     const error = await loadFailure("set-bad-json");
 
-    expect(error.reason).toBe("invalid_yaml");
+    expect(error.reason).toBe("invalid_json");
   });
 
   it("reports schema problems with their path", async () => {
@@ -129,7 +131,7 @@ describe("loadSourceSet: the real vd-citizenship set", () => {
   it("loads every source with a verified snapshot", async () => {
     const set = await loadSourceSet("vd-citizenship");
 
-    expect(set.sources.length).toBeGreaterThanOrEqual(8);
+    expect(set.sources.length).toBeGreaterThanOrEqual(7);
     for (const source of set.sources) {
       expect(set.snapshots[source.id]?.length, source.id).toBeGreaterThan(200);
     }

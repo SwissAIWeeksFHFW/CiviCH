@@ -45,15 +45,6 @@
     "sha256": "dc64b25a15a3a8d30e114212984fb4faa3ba40ff76aaf6070131a197e71eb9fb"
   },
   {
-    "id": "vd-naturalisation-demande",
-    "title": "Demande de naturalisation ordinaire",
-    "publisher": "État de Vaud, Service de la population (SPOP)",
-    "url": "https://www.vd.ch/population/population-etrangere/naturalisation/demande-de-naturalisation-ordinaire",
-    "snapshot": "sources/vd-naturalisation-demande.txt",
-    "fetched": "2026-12-04",
-    "sha256": "07f9623eda86e31bb2092f90f654b81dd9a117392792080aa596d0a4799bbfef"
-  },
-  {
     "id": "lausanne-bureau-naturalisations",
     "title": "Bureau des naturalisations",
     "publisher": "Ville de Lausanne, Bureau lausannois pour les immigrés (BLI)",

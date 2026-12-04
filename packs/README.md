@@ -55,7 +55,7 @@ rule-checked**. Nothing here decides a step.
 |---|---|
 | Overview | `chch-naturalisation` |
 | Federal conditions (SEM) | `sem-comment-devenir-suisse`, `sem-acquerir-nationalite`, `sem-faq-nationalite` |
-| Canton Vaud procedure | `vd-naturalisation-prestation`, `vd-naturalisation-demande` |
+| Canton Vaud procedure | `vd-naturalisation-prestation` |
 | Commune of Lausanne | `lausanne-bureau-naturalisations`, `lausanne-naturalisation` |
 
 Loaded with `loadSourceSet("vd-citizenship")` (`lib/engine/load-source-set.ts`),
@@ -67,3 +67,13 @@ fails to load here too.
 
 The id is `vd-citizenship`, not ARCHITECTURE.md section 8's `citizenship/`: it
 keeps the canton prefix of `vd-moving` and satisfies `PackIdSchema`.
+
+**Not included: `vd.ch/.../demande-de-naturalisation-ordinaire`.** It looks like
+the page to cite, but its conditions sit in accordions that the browser fills
+in with JavaScript, so the HTML holds only the headings (no "dix ans", no "B1",
+no "VOSTRA" — checked against the served HTML). A snapshot of headings is worse
+than no snapshot: quotes about residence years or French level would fail the
+quote check, and a model is tempted to stitch across the gaps.
+`vd-naturalisation-prestation` carries the same conditions, the fees and the
+document list in full. Re-add the other page only if the content ever lands in
+the HTML.
