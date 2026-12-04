@@ -1,0 +1,11 @@
+[
+  {
+    "id": "chch-overview",
+    "title": "Overview",
+    "publisher": "Fixture Office",
+    "url": "https://example.ch/chch-overview",
+    "snapshot": "sources/chch-overview.txt",
+    "fetched": "2026-12-04",
+    "sha256": "68cbe1c6715cadc9eb2d0925c17542e8793faa316f247633a2b25d981d53c18a"
+  }
+]

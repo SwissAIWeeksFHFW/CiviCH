@@ -1,0 +1,74 @@
+[
+  {
+    "id": "chch-naturalisation",
+    "title": "Demande de naturalisation facilitée ou ordinaire en Suisse",
+    "publisher": "ch.ch (Confédération, cantons et communes)",
+    "url": "https://www.ch.ch/fr/etrangers-en-suisse/naturalisation/",
+    "snapshot": "sources/chch-naturalisation.txt",
+    "fetched": "2026-12-04",
+    "sha256": "5f787ea7d7ccc8d8d5ae23bd8599e46e89727cf13a672621e6671c7582240e02"
+  },
+  {
+    "id": "sem-comment-devenir-suisse",
+    "title": "Comment devenir suisse",
+    "publisher": "Secrétariat d'État aux migrations (SEM)",
+    "url": "https://www.sem.admin.ch/fr/comment-devenir-suisse",
+    "snapshot": "sources/sem-comment-devenir-suisse.txt",
+    "fetched": "2026-12-04",
+    "sha256": "5a49d7dbe57fed39533d63bc6b0d960cc4edbd0cb64cd4c94dea45e03e07fcfc"
+  },
+  {
+    "id": "sem-acquerir-nationalite",
+    "title": "Acquérir la nationalité suisse",
+    "publisher": "Secrétariat d'État aux migrations (SEM)",
+    "url": "https://www.sem.admin.ch/fr/acquerir-la-nationalite-suisse",
+    "snapshot": "sources/sem-acquerir-nationalite.txt",
+    "fetched": "2026-12-04",
+    "sha256": "c4b120d18314269026b8d4c353d74ee8d70e7718bb1846ebb11b205c81e25dba"
+  },
+  {
+    "id": "sem-faq-nationalite",
+    "title": "FAQ nationalité suisse",
+    "publisher": "Secrétariat d'État aux migrations (SEM)",
+    "url": "https://www.sem.admin.ch/fr/faq-nationalite-suisse",
+    "snapshot": "sources/sem-faq-nationalite.txt",
+    "fetched": "2026-12-04",
+    "sha256": "13f14de74fd64cebc9bf908dbbb0079018a50d463edf0f155ae252f80a7f9d3a"
+  },
+  {
+    "id": "vd-naturalisation-prestation",
+    "title": "Demander une naturalisation ordinaire dans le canton de Vaud",
+    "publisher": "État de Vaud",
+    "url": "https://www.vd.ch/prestation/demander-une-naturalisation-ordinaire-dans-le-canton-de-vaud",
+    "snapshot": "sources/vd-naturalisation-prestation.txt",
+    "fetched": "2026-12-04",
+    "sha256": "dc64b25a15a3a8d30e114212984fb4faa3ba40ff76aaf6070131a197e71eb9fb"
+  },
+  {
+    "id": "vd-naturalisation-demande",
+    "title": "Demande de naturalisation ordinaire",
+    "publisher": "État de Vaud, Service de la population (SPOP)",
+    "url": "https://www.vd.ch/population/population-etrangere/naturalisation/demande-de-naturalisation-ordinaire",
+    "snapshot": "sources/vd-naturalisation-demande.txt",
+    "fetched": "2026-12-04",
+    "sha256": "07f9623eda86e31bb2092f90f654b81dd9a117392792080aa596d0a4799bbfef"
+  },
+  {
+    "id": "lausanne-bureau-naturalisations",
+    "title": "Bureau des naturalisations",
+    "publisher": "Ville de Lausanne, Bureau lausannois pour les immigrés (BLI)",
+    "url": "https://www.lausanne.ch/prestations/bureau-lausannois-immigres-bli/naturalisation.html",
+    "snapshot": "sources/lausanne-bureau-naturalisations.txt",
+    "fetched": "2026-12-04",
+    "sha256": "842c0aec0946c97c7a57137e511f4cb67292c26ca0a02ef4bc12c07e524ac7cc"
+  },
+  {
+    "id": "lausanne-naturalisation",
+    "title": "Naturalisation",
+    "publisher": "Ville de Lausanne, Bureau lausannois pour les immigrés (BLI)",
+    "url": "https://www.lausanne.ch/vie-pratique/integration/engagement-citoyen/naturalisation.html",
+    "snapshot": "sources/lausanne-naturalisation.txt",
+    "fetched": "2026-12-04",
+    "sha256": "221efae76628830ed53a894f9733d1088ca34c68cae4b98aba8193020af99617"
+  }
+]

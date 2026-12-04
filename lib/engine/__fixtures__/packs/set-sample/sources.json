@@ -1,0 +1,20 @@
+[
+  {
+    "id": "chch-overview",
+    "title": "Overview",
+    "publisher": "Fixture Office",
+    "url": "https://example.ch/chch-overview",
+    "snapshot": "sources/chch-overview.txt",
+    "fetched": "2026-12-04",
+    "sha256": "68cbe1c6715cadc9eb2d0925c17542e8793faa316f247633a2b25d981d53c18a"
+  },
+  {
+    "id": "vd-office",
+    "title": "Cantonal office",
+    "publisher": "Fixture Office",
+    "url": "https://example.ch/vd-office",
+    "snapshot": "sources/vd-office.txt",
+    "fetched": "2026-12-04",
+    "sha256": "dc95a4ebd761f80da430d89f5fa8b30a0561e48eaa7d51c4829e7187683c3591"
+  }
+]

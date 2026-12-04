@@ -15,7 +15,7 @@ node packs/snapshot-sources.mjs vd-moving            # all sources
 node packs/snapshot-sources.mjs vd-moving <id> ...   # only these
 ```
 
-The script fails on a 404 or near-empty page. `packs/vd-moving/sources.test.ts` checks that every entry has a snapshot with a matching hash and that no snapshot is left unlisted. After a refresh, re-run `pnpm test`: quotes in `fixtures/` and the pack must still match.
+The script fails on a 404 or near-empty page. Each set has a `sources.test.ts` that checks that every entry has a snapshot with a matching hash and that no snapshot is left unlisted. After a refresh, re-run `pnpm test`: quotes in `fixtures/` and the pack must still match.
 
 ## `vd-moving` sources (fetched 2026-12-04)
 
@@ -42,3 +42,28 @@ Choices made where the sources disagree or say nothing:
 - **No fee** for registering in Lausanne or renewing a permit: Lausanne's pages give none, and Morges's fee table applies to Morges. **No deadline** for the health insurer or the school. **No deadline** for mail forwarding either: the Post asks for "quatre jours ouvrables", which a calendar-day deadline cannot express. It is listed as a subtask instead.
 - **Permit renewal** applies to B and L permits that expire within 3 months (`permit_expires_soon`), from `vd-edemenagement`.
 - **AMICUS:** the page carries a dated maintenance notice. Refresh it before the demo if its hash causes churn.
+
+## `vd-citizenship` sources (fetched 2026-12-04, #77)
+
+A **source-only set**: official pages for Swiss naturalisation in Vaud, with no
+`pack.yaml` and no rules. It grounds the AI-drafted tier (ARCHITECTURE.md
+section 8): `draft_plan` writes cards from these snapshots, every card says
+"Confirm with: {office}", and the whole board is labelled **AI-drafted · not
+rule-checked**. Nothing here decides a step.
+
+| Topic | Sources |
+|---|---|
+| Overview | `chch-naturalisation` |
+| Federal conditions (SEM) | `sem-comment-devenir-suisse`, `sem-acquerir-nationalite`, `sem-faq-nationalite` |
+| Canton Vaud procedure | `vd-naturalisation-prestation`, `vd-naturalisation-demande` |
+| Commune of Lausanne | `lausanne-bureau-naturalisations`, `lausanne-naturalisation` |
+
+Loaded with `loadSourceSet("vd-citizenship")` (`lib/engine/load-source-set.ts`),
+which parses `sources.json` with `SourceSchema`, verifies each snapshot's
+sha256 the same way `loadPack` does, and returns a `setHash` built like a
+pack's `packHash` so a run record can pin which evidence a drafted plan was
+written from. Being un-ruled does not make it unverified: a drifted snapshot
+fails to load here too.
+
+The id is `vd-citizenship`, not ARCHITECTURE.md section 8's `citizenship/`: it
+keeps the canton prefix of `vd-moving` and satisfies `PackIdSchema`.

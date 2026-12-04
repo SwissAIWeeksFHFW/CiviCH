@@ -13,6 +13,7 @@ import {
 } from "@/lib/schemas";
 import { PackLoadError, type PackProblem } from "./pack-errors";
 import { checkPackReferences } from "./pack-references";
+import { errnoOf, readSnapshots } from "./snapshots";
 
 /** Where packs live, relative to the project root. */
 const PACKS_DIR = "packs";
@@ -68,7 +69,11 @@ export async function loadPack(
     throw new PackLoadError(id, "references_invalid", referenceProblems);
   }
 
-  const { snapshots, snapshotHashes } = await readSnapshots(id, pack, packDir);
+  const { snapshots, snapshotHashes } = await readSnapshots(
+    id,
+    pack.sources,
+    packDir,
+  );
 
   // ARCHITECTURE.md section 8: packHash = sha256(canonicalJson({ pack, snapshotHashes })).
   const packHash = sha256(canonicalJson({ pack, snapshotHashes }));
@@ -131,73 +136,6 @@ function parsePack(id: string, text: string): Pack {
   return parsed.data;
 }
 
-async function readSnapshots(
-  id: string,
-  pack: Pack,
-  packDir: string,
-): Promise<{
-  snapshots: Record<string, string>;
-  snapshotHashes: Record<string, string>;
-}> {
-  const snapshots: Record<string, string> = {};
-  const snapshotHashes: Record<string, string> = {};
-  const missing: PackProblem[] = [];
-  const mismatched: PackProblem[] = [];
-
-  for (const [index, source] of pack.sources.entries()) {
-    const file = path.join(packDir, source.snapshot);
-    // Belt and braces: SnapshotPathSchema already rejects "..", but a snapshot
-    // must never be able to read outside its pack directory.
-    if (path.relative(packDir, file).startsWith("..")) {
-      missing.push({
-        path: `sources[${index}].snapshot`,
-        message: `"${source.snapshot}" is outside the pack directory`,
-      });
-      continue;
-    }
-
-    let bytes: Buffer;
-    try {
-      bytes = await readFile(file);
-    } catch (cause) {
-      const code = errnoOf(cause);
-      missing.push({
-        path: source.snapshot,
-        message:
-          code === "ENOENT"
-            ? `snapshot for source "${source.id}" does not exist`
-            : `snapshot for source "${source.id}" cannot be read (${code ?? "unknown error"})`,
-      });
-      continue;
-    }
-
-    const actual = sha256(bytes);
-    if (actual !== source.sha256) {
-      // A snapshot that drifted from its hash is no longer evidence: quotes
-      // would be checked against text nobody attested to (non-negotiable 4).
-      mismatched.push({
-        path: source.snapshot,
-        message: `sha256 mismatch for source "${source.id}": pack declares ${source.sha256}, file is ${actual}`,
-      });
-      continue;
-    }
-
-    snapshots[source.id] = bytes.toString("utf8");
-    snapshotHashes[source.id] = actual;
-  }
-
-  if (missing.length > 0) {
-    throw new PackLoadError(id, "snapshot_missing", [
-      ...missing,
-      ...mismatched,
-    ]);
-  }
-  if (mismatched.length > 0) {
-    throw new PackLoadError(id, "snapshot_hash_mismatch", mismatched);
-  }
-  return { snapshots, snapshotHashes };
-}
-
 function yamlProblem(error: YAMLError, lineCounter: LineCounter): PackProblem {
   const offset = error.pos[0];
   const at = lineCounter.linePos(offset);
@@ -226,13 +164,4 @@ function formatPath(segments: readonly PropertyKey[]): string {
     out += out === "" ? key : `.${key}`;
   }
   return out === "" ? "(root)" : out;
-}
-
-function errnoOf(cause: unknown): string | undefined {
-  return cause !== null &&
-    typeof cause === "object" &&
-    "code" in cause &&
-    typeof cause.code === "string"
-    ? cause.code
-    : undefined;
 }
