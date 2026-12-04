@@ -1,0 +1,712 @@
+{
+  "tier": "rule_checked",
+  "pack": {
+    "id": "vd-moving",
+    "version": "0.1.0",
+    "sha256": "7c008f6b09cdba318dbdad3532fda80a596bbf13411d581c889e32a6ead54ca0"
+  },
+  "evaluation": {
+    "decisions": [
+      {
+        "stepId": "forward_mail",
+        "status": "included",
+        "trace": {
+          "rule": {
+            "id": "forward_mail.applies_if",
+            "expr": true
+          },
+          "result": true,
+          "factsUsed": [],
+          "missing": []
+        },
+        "verification": "rule_checked"
+      },
+      {
+        "stepId": "health_insurer",
+        "status": "included",
+        "trace": {
+          "rule": {
+            "id": "health_insurer.applies_if",
+            "expr": true
+          },
+          "result": true,
+          "factsUsed": [],
+          "missing": []
+        },
+        "verification": "rule_checked"
+      },
+      {
+        "stepId": "deregister_morges",
+        "status": "included",
+        "trace": {
+          "rule": {
+            "id": "deregister_morges.applies_if",
+            "expr": {
+              "!=": [
+                {
+                  "var": "from_municipality"
+                },
+                {
+                  "var": "to_municipality"
+                }
+              ]
+            }
+          },
+          "result": true,
+          "factsUsed": [
+            {
+              "id": "from_municipality",
+              "value": "Morges",
+              "source": "user",
+              "confirmed": true
+            },
+            {
+              "id": "to_municipality",
+              "value": "Lausanne",
+              "source": "user",
+              "confirmed": true
+            }
+          ],
+          "missing": []
+        },
+        "verification": "rule_checked"
+      },
+      {
+        "stepId": "register_lausanne",
+        "status": "included",
+        "trace": {
+          "rule": {
+            "id": "register_lausanne.applies_if",
+            "expr": true
+          },
+          "result": true,
+          "factsUsed": [],
+          "missing": []
+        },
+        "verification": "rule_checked"
+      },
+      {
+        "stepId": "renew_permit",
+        "status": "undecidable",
+        "trace": {
+          "rule": {
+            "id": "renew_permit.applies_if",
+            "expr": {
+              "and": [
+                {
+                  "in": [
+                    {
+                      "var": "permit"
+                    },
+                    ["B", "L"]
+                  ]
+                },
+                {
+                  "<=": [
+                    {
+                      "var": "permit_valid_until"
+                    },
+                    "2027-06-01"
+                  ]
+                }
+              ]
+            }
+          },
+          "result": null,
+          "factsUsed": [
+            {
+              "id": "permit",
+              "value": "B",
+              "source": "document",
+              "confirmed": true
+            }
+          ],
+          "missing": ["permit_valid_until"]
+        },
+        "verification": "unverified"
+      },
+      {
+        "stepId": "update_vehicle",
+        "status": "included",
+        "trace": {
+          "rule": {
+            "id": "update_vehicle.applies_if",
+            "expr": {
+              "==": [
+                {
+                  "var": "has_car"
+                },
+                true
+              ]
+            }
+          },
+          "result": true,
+          "factsUsed": [
+            {
+              "id": "has_car",
+              "value": true,
+              "source": "user",
+              "confirmed": true
+            }
+          ],
+          "missing": []
+        },
+        "verification": "rule_checked"
+      },
+      {
+        "stepId": "register_dog",
+        "status": "included",
+        "trace": {
+          "rule": {
+            "id": "register_dog.applies_if",
+            "expr": {
+              "==": [
+                {
+                  "var": "has_dog"
+                },
+                true
+              ]
+            }
+          },
+          "result": true,
+          "factsUsed": [
+            {
+              "id": "has_dog",
+              "value": true,
+              "source": "user",
+              "confirmed": true
+            }
+          ],
+          "missing": []
+        },
+        "verification": "rule_checked"
+      },
+      {
+        "stepId": "enrol_school",
+        "status": "excluded",
+        "trace": {
+          "rule": {
+            "id": "enrol_school.applies_if",
+            "expr": {
+              "==": [
+                {
+                  "var": "has_children"
+                },
+                true
+              ]
+            }
+          },
+          "result": false,
+          "factsUsed": [
+            {
+              "id": "has_children",
+              "value": false,
+              "source": "user",
+              "confirmed": true
+            }
+          ],
+          "missing": []
+        },
+        "verification": "rule_checked"
+      }
+    ]
+  },
+  "draft": null,
+  "layout": {
+    "phases": [
+      {
+        "id": "before_move",
+        "label": "Before you move",
+        "stepIds": ["forward_mail", "health_insurer", "deregister_morges"]
+      },
+      {
+        "id": "after_move",
+        "label": "After you arrive",
+        "stepIds": [
+          "register_lausanne",
+          "renew_permit",
+          "update_vehicle",
+          "register_dog"
+        ]
+      }
+    ],
+    "nodes": [
+      {
+        "stepId": "forward_mail",
+        "phase": "before_move",
+        "lane": 0,
+        "row": 0,
+        "due": "2027-02-23",
+        "dueRule": "move_date − 6 days (Swiss Post asks for 4 working days)"
+      },
+      {
+        "stepId": "health_insurer",
+        "phase": "before_move",
+        "lane": 0,
+        "row": 1,
+        "due": null
+      },
+      {
+        "stepId": "deregister_morges",
+        "phase": "before_move",
+        "lane": 0,
+        "row": 2,
+        "due": null
+      },
+      {
+        "stepId": "register_lausanne",
+        "phase": "after_move",
+        "lane": 0,
+        "row": 0,
+        "due": "2027-03-15",
+        "dueRule": "move_date + 14 days"
+      },
+      {
+        "stepId": "renew_permit",
+        "phase": "after_move",
+        "lane": 1,
+        "row": 0,
+        "due": null
+      },
+      {
+        "stepId": "update_vehicle",
+        "phase": "after_move",
+        "lane": 1,
+        "row": 1,
+        "due": "2027-03-15",
+        "dueRule": "move_date + 14 days"
+      },
+      {
+        "stepId": "register_dog",
+        "phase": "after_move",
+        "lane": 1,
+        "row": 2,
+        "due": "2027-03-16",
+        "dueRule": "move_date + 15 days"
+      }
+    ],
+    "edges": [
+      {
+        "from": "deregister_morges",
+        "to": "register_lausanne"
+      },
+      {
+        "from": "register_lausanne",
+        "to": "renew_permit"
+      },
+      {
+        "from": "register_lausanne",
+        "to": "update_vehicle"
+      },
+      {
+        "from": "register_lausanne",
+        "to": "register_dog"
+      }
+    ],
+    "notNeeded": [
+      {
+        "stepId": "enrol_school",
+        "reason": "You told us no children are moving with you."
+      }
+    ]
+  },
+  "cards": {
+    "forward_mail": {
+      "stepId": "forward_mail",
+      "cacheKey": "51191cc768cd6c155974fab847a2b57eed7f029866bc8f69de587c22e63abe5c",
+      "summary": "Ask Swiss Post to send your letters to Lausanne from 1 March.",
+      "why": {
+        "step_id": "forward_mail",
+        "facts_used": [],
+        "rule": {
+          "id": "forward_mail.applies_if",
+          "expr": "true",
+          "result": true
+        },
+        "evidence": [
+          {
+            "source_id": "post-reexpedition",
+            "quote": "Dans l’idéal, transmettez-nous votre demande au plus tard quatre jours ouvrables avant votre déménagement.",
+            "fetched": "2026-12-04",
+            "sha256": "00698f59455ee4d780dc8de3158d21de9eec6f4b04361f0e993ae7a7cc8212bd"
+          }
+        ],
+        "conclusion": "Everyone who moves can have their mail forwarded. Swiss Post asks for the order four working days before the move, so send it by 23 February.",
+        "conclusion_by": "apertus",
+        "quotes_verified": true
+      },
+      "tips": [],
+      "flags": {
+        "droppedClaims": 0
+      },
+      "mac": "27c786ef44bb0c1093a3bc520f71db3b3cf527125aefb8897605177590bbb87c"
+    },
+    "health_insurer": {
+      "stepId": "health_insurer",
+      "cacheKey": "8d479c5d2a6c948969bb773ff664b0fe9f2dad532911699014384ccade353b09",
+      "summary": "Give your health insurer your new Lausanne address.",
+      "why": {
+        "step_id": "health_insurer",
+        "facts_used": [],
+        "rule": {
+          "id": "health_insurer.applies_if",
+          "expr": "true",
+          "result": true
+        },
+        "evidence": [
+          {
+            "source_id": "chch-checklist-demenagement",
+            "quote": "Informez de votre changement d’adresse : votre banque, votre travail, votre caisse de compensation, votre cabinet médical, votre dentiste, votre caisse-maladie, vos assurances, les journaux que vous recevez, les associations dont vous êtes membre, etc.",
+            "fetched": "2026-12-04",
+            "sha256": "31da47da8950e5aee1a91aaee9c1542541c8b51d25bfd9127150905c4bde6382"
+          }
+        ],
+        "conclusion": "Your health insurer is on the official list of people to tell about a new address.",
+        "conclusion_by": "apertus",
+        "quotes_verified": true
+      },
+      "tips": [],
+      "flags": {
+        "droppedClaims": 0
+      },
+      "mac": "4cdb7d9bd844c3c137dae740c3d2274f1fb09431f38a4b68e34e3a8127ab3f69"
+    },
+    "deregister_morges": {
+      "stepId": "deregister_morges",
+      "cacheKey": "1e3eab0b1b6d1b4468f543426ea68c888aac6f9b6dcca79db8f3dfd3bae5e025",
+      "summary": "Announce in Morges that you are leaving, online if Morges uses eDéménagement.",
+      "why": {
+        "step_id": "deregister_morges",
+        "facts_used": [
+          {
+            "id": "from_municipality",
+            "value": "Morges",
+            "source": "user",
+            "confirmed": true
+          },
+          {
+            "id": "to_municipality",
+            "value": "Lausanne",
+            "source": "user",
+            "confirmed": true
+          }
+        ],
+        "rule": {
+          "id": "deregister_morges.applies_if",
+          "expr": "{\"!=\":[{\"var\":\"from_municipality\"},{\"var\":\"to_municipality\"}]}",
+          "result": true
+        },
+        "evidence": [
+          {
+            "source_id": "chch-checklist-demenagement",
+            "quote": "Annoncez votre départ à temps auprès de votre ancienne commune de domicile",
+            "fetched": "2026-12-04",
+            "sha256": "31da47da8950e5aee1a91aaee9c1542541c8b51d25bfd9127150905c4bde6382"
+          },
+          {
+            "source_id": "vd-edemenagement",
+            "quote": "Permet l'annonce en ligne d'un changement d'adresse de résidence principale, mais pas pour une résidence secondaire, d'une commune vaudoise ayant adhéré au eDéménagement vers une autre commune vaudoise ou suisse.",
+            "fetched": "2026-12-04",
+            "sha256": "ae2777d9023317fa0c99e34b1fd65859ac3a8d9f67b12fc5bddf4893f15cf7da"
+          }
+        ],
+        "conclusion": "You are moving from Morges to Lausanne, so you announce your departure to Morges. Within Vaud this can be done online.",
+        "conclusion_by": "apertus",
+        "quotes_verified": true
+      },
+      "tips": [],
+      "flags": {
+        "droppedClaims": 0
+      },
+      "mac": "878e9566974dc4c9329ae2f9c2bc135487149c4ab16776bef26166ca2eb14f33"
+    },
+    "register_lausanne": {
+      "stepId": "register_lausanne",
+      "cacheKey": "3f63ace8b7faa4be8bbca11587c1ec183a63566a049a0022ac189aa2e2d06a50",
+      "summary": "Register in Lausanne within 14 days of arriving, by 15 March.",
+      "why": {
+        "step_id": "register_lausanne",
+        "facts_used": [],
+        "rule": {
+          "id": "register_lausanne.applies_if",
+          "expr": "true",
+          "result": true
+        },
+        "evidence": [
+          {
+            "source_id": "lausanne-arrivee-ue-aele",
+            "quote": "Vous devez annoncer votre arrivée dans les 14 jours suivant votre arrivée.",
+            "fetched": "2026-12-04",
+            "sha256": "6b9e4463911b54793756a7e637e2434f0c583f4889bd47f3cd204074680c5767"
+          }
+        ],
+        "conclusion": "You arrive in Lausanne on 1 March, so the 14-day limit ends on 15 March.",
+        "conclusion_by": "apertus",
+        "quotes_verified": true
+      },
+      "tips": [
+        {
+          "text": "You can do it all online, without going to the counter.",
+          "source_id": "lausanne-arrivee-ue-aele",
+          "quote": "Tout se fait en ligne, sans vous déplacer, selon votre situation et l'option choisie."
+        }
+      ],
+      "flags": {
+        "droppedClaims": 0
+      },
+      "mac": "fd10b45473655430a419fe3d227dc2011c580e6fcc31a647e87dd70da9c7b68e"
+    },
+    "renew_permit": {
+      "stepId": "renew_permit",
+      "cacheKey": "d5201b44445a4fd2652ded7281f7286bacc3b0bc11cfa571f355048d1565da42",
+      "summary": "Ask the Office de la population whether your permit needs renewing at the same time.",
+      "why": {
+        "step_id": "renew_permit",
+        "facts_used": [
+          {
+            "id": "permit",
+            "value": "B",
+            "source": "document",
+            "confirmed": true
+          }
+        ],
+        "rule": {
+          "id": "renew_permit.applies_if",
+          "expr": "{\"and\":[{\"in\":[{\"var\":\"permit\"},[\"B\",\"L\"]]},{\"<=\":[{\"var\":\"permit_valid_until\"},\"2027-06-01\"]}]}",
+          "result": null
+        },
+        "evidence": [
+          {
+            "source_id": "vd-edemenagement",
+            "quote": "Les personnes de nationalité étrangère qui doivent renouveller leur permis de séjour dans les 3 mois, doivent se rendre au bureau du contrôle des habitants de la commune d'arrivée pour bénéficier d'un tarif combiné.",
+            "fetched": "2026-12-04",
+            "sha256": "ae2777d9023317fa0c99e34b1fd65859ac3a8d9f67b12fc5bddf4893f15cf7da"
+          }
+        ],
+        "conclusion": "We don't know when your B permit expires. If it must be renewed within 3 months, you register at the counter instead of online.",
+        "conclusion_by": "apertus",
+        "quotes_verified": true,
+        "missing": ["permit_valid_until"]
+      },
+      "tips": [],
+      "flags": {
+        "droppedClaims": 0
+      },
+      "mac": "9fc80d58897eec66ecae70de6c0fa076a8d6224e68325ba4118470f622704594"
+    },
+    "update_vehicle": {
+      "stepId": "update_vehicle",
+      "cacheKey": "4d5ef58d07fd24c77b297e682c04282c41a7b4aee65b9917a50fda8189db88e8",
+      "summary": "Tell the SAN your new address within 14 days, by 15 March.",
+      "why": {
+        "step_id": "update_vehicle",
+        "facts_used": [
+          {
+            "id": "has_car",
+            "value": true,
+            "source": "user",
+            "confirmed": true
+          }
+        ],
+        "rule": {
+          "id": "update_vehicle.applies_if",
+          "expr": "{\"==\":[{\"var\":\"has_car\"},true]}",
+          "result": true
+        },
+        "evidence": [
+          {
+            "source_id": "vd-san-changement-adresse",
+            "quote": "Nous attirons votre attention sur le fait que toute modification des données personnelles doit être annoncée à notre service dans un délai de 14 jours.",
+            "fetched": "2026-12-04",
+            "sha256": "5f3f721e27a628bf757e7ff6883c6eca282e80174ed6f962dfbbd1e8f2575bc9"
+          }
+        ],
+        "conclusion": "You have a car, so the SAN must have your new address within 14 days of the move.",
+        "conclusion_by": "apertus",
+        "quotes_verified": true
+      },
+      "tips": [
+        {
+          "text": "The SAN posts your new vehicle registration with the new address.",
+          "source_id": "vd-san-changement-adresse",
+          "quote": "Les nouveaux documents, avec votre nouvelle adresse, vous seront envoyés par retour de courrier (permis de circulation ou de navigation (carte grise), permis de naviguer les bateaux, permis d'élèves conducteur)."
+        }
+      ],
+      "flags": {
+        "droppedClaims": 0
+      },
+      "mac": "7fe6c5eed905aa886d6d3f945761aa1ccf08638617cb4aa94d34123b63cd9fd6"
+    },
+    "register_dog": {
+      "stepId": "register_dog",
+      "cacheKey": "d19a8bc448262b19628c88354a8cddc90811ce620006a0f7056de02125456064",
+      "summary": "Announce your dog to Lausanne's tax office within 15 days.",
+      "why": {
+        "step_id": "register_dog",
+        "facts_used": [
+          {
+            "id": "has_dog",
+            "value": true,
+            "source": "user",
+            "confirmed": true
+          }
+        ],
+        "rule": {
+          "id": "register_dog.applies_if",
+          "expr": "{\"==\":[{\"var\":\"has_dog\"},true]}",
+          "result": true
+        },
+        "evidence": [
+          {
+            "source_id": "lausanne-enregistrement-chiens",
+            "quote": "Les chiens acquis ou reçus en cours d'année ainsi que les chiens séjournant plus de trois mois dans la commune doivent être annoncés oralement ou par écrit dans les 15 jours au bureau des impôts.",
+            "fetched": "2026-12-04",
+            "sha256": "bd6e4a77dc0e7fcc9847ec65069b602ec4b34c33e188ae6cb706a079b7a59dbe"
+          }
+        ],
+        "conclusion": "Your dog will live in Lausanne, so it must be announced to the tax office within 15 days.",
+        "conclusion_by": "apertus",
+        "quotes_verified": true
+      },
+      "tips": [
+        {
+          "text": "Registering a new dog costs CHF 20.",
+          "source_id": "lausanne-enregistrement-chiens",
+          "quote": "L'inscription d'un nouveau chien fait l'objet d'un émolument de CHF 20.– (ou CHF 50.–) selon le tarif ci-dessus."
+        }
+      ],
+      "flags": {
+        "droppedClaims": 0
+      },
+      "mac": "94b26795c34ae29f83fb369b43f1c9b2280f4a07e23d1eb8c44a8bcd15e57fc8"
+    }
+  },
+  "manifest": {
+    "runId": "fixture-giulia-0001",
+    "createdAt": "2026-12-04T12:00:00Z",
+    "app": {
+      "version": "0.1.0",
+      "commit": "fixture"
+    },
+    "tier": "rule_checked",
+    "model": {
+      "id": "swiss-ai/Apertus-v1.5-70B",
+      "provider": "fixture",
+      "weights": {
+        "repo": "swiss-ai/Apertus-v1.5-70B"
+      },
+      "settings": {
+        "temperature": 0,
+        "maxTokens": 2048
+      }
+    },
+    "prompts": [
+      {
+        "id": "explain",
+        "version": "v1",
+        "sha256": "1f85c3773a8b484898db7e12764d209dd6734771291ddc2a55ca26b27153bc27"
+      }
+    ],
+    "pack": {
+      "id": "vd-moving",
+      "version": "0.1.0",
+      "sha256": "7c008f6b09cdba318dbdad3532fda80a596bbf13411d581c889e32a6ead54ca0"
+    },
+    "sources": [
+      {
+        "id": "chch-checklist-demenagement",
+        "fetched": "2026-12-04",
+        "sha256": "31da47da8950e5aee1a91aaee9c1542541c8b51d25bfd9127150905c4bde6382"
+      },
+      {
+        "id": "lausanne-arrivee-ue-aele",
+        "fetched": "2026-12-04",
+        "sha256": "6b9e4463911b54793756a7e637e2434f0c583f4889bd47f3cd204074680c5767"
+      },
+      {
+        "id": "lausanne-enregistrement-chiens",
+        "fetched": "2026-12-04",
+        "sha256": "bd6e4a77dc0e7fcc9847ec65069b602ec4b34c33e188ae6cb706a079b7a59dbe"
+      },
+      {
+        "id": "post-reexpedition",
+        "fetched": "2026-12-04",
+        "sha256": "00698f59455ee4d780dc8de3158d21de9eec6f4b04361f0e993ae7a7cc8212bd"
+      },
+      {
+        "id": "vd-edemenagement",
+        "fetched": "2026-12-04",
+        "sha256": "ae2777d9023317fa0c99e34b1fd65859ac3a8d9f67b12fc5bddf4893f15cf7da"
+      },
+      {
+        "id": "vd-san-changement-adresse",
+        "fetched": "2026-12-04",
+        "sha256": "5f3f721e27a628bf757e7ff6883c6eca282e80174ed6f962dfbbd1e8f2575bc9"
+      }
+    ],
+    "facts": [
+      {
+        "id": "from_municipality",
+        "value": "Morges",
+        "source": "user",
+        "confirmed": true
+      },
+      {
+        "id": "to_municipality",
+        "value": "Lausanne",
+        "source": "user",
+        "confirmed": true
+      },
+      {
+        "id": "move_date",
+        "value": "2027-03-01",
+        "source": "user",
+        "confirmed": true
+      },
+      {
+        "id": "permit",
+        "value": "B",
+        "source": "document",
+        "confirmed": true
+      },
+      {
+        "id": "nationality",
+        "value": "IT",
+        "source": "document",
+        "confirmed": true
+      },
+      {
+        "id": "has_car",
+        "value": true,
+        "source": "user",
+        "confirmed": true
+      },
+      {
+        "id": "has_dog",
+        "value": true,
+        "source": "user",
+        "confirmed": true
+      },
+      {
+        "id": "has_children",
+        "value": false,
+        "source": "user",
+        "confirmed": true
+      }
+    ],
+    "factsHash": "881d8d351fc87a11bf5cfab89f549adda83b7b080627e9a454fd0d82d7687fda",
+    "outputs": {
+      "structureHash": "eb107473374913247112b37b33f1588cca621526a8d5df8389e720d4b228f878",
+      "cardHashes": {
+        "forward_mail": "ec191de48c2f7e75ef88081be9b3b91ec159eb3d54d3f495c83c2c8d72cd3ce5",
+        "health_insurer": "e0e40917b315ad9ab00f3a2e33bb1d0273419653fc42ccfc55dd833a759bcb48",
+        "deregister_morges": "b87abcf61eb2775f837e58a46fa91fe89e88e11304b79bc5d6b8e573b4fe7aa0",
+        "register_lausanne": "0db9b508526a3e3a243f0e0a87f12623978919ebbe2f663b1adf55f1af87c3eb",
+        "renew_permit": "152b39f2685e75b88b68537ddf53e69896e880a248cf3fc27a4d06e49c1a6120",
+        "update_vehicle": "69c3da5e1a197d564655b4e51d0498916a00316895fa962830a440a216df50cb",
+        "register_dog": "9e4338ea4b5b5da8cf69d2421b539d03662960a103d65deb220b9c0ab26e3cfb"
+      },
+      "cachedCards": []
+    }
+  }
+}
