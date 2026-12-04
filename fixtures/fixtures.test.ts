@@ -1,13 +1,36 @@
 // Co-authored-by: Claude Code <noreply@anthropic.com>
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { PlanResultSchema, QuestionSchema } from "@/lib/schemas";
+import { PlanResultSchema, QuestionSchema, SourceSchema } from "@/lib/schemas";
+import vdMovingSources from "@/packs/vd-moving/sources.json";
 import giuliaPlanJson from "./giulia-plan.json";
 import questionsJson from "./questions.json";
 
 const plan = PlanResultSchema.parse(giuliaPlanJson);
 const questions = z.array(QuestionSchema).parse(questionsJson);
 const decisions = plan.evaluation?.decisions ?? [];
+
+/** The agreed quote-check normalisation: Unicode NFC and collapsed whitespace. */
+const normalise = (s: string) => s.normalize("NFC").replace(/\s+/g, " ").trim();
+const packSources = new Map(
+  z
+    .array(SourceSchema)
+    .parse(vdMovingSources)
+    .map((s) => [
+      s.id,
+      {
+        sha256: s.sha256,
+        text: normalise(
+          readFileSync(
+            join(__dirname, "../packs/vd-moving", s.snapshot),
+            "utf8",
+          ),
+        ),
+      },
+    ]),
+);
 
 describe("fixtures/giulia-plan.json", () => {
   it("is a rule-checked PlanResult that validates against the schema", () => {
@@ -92,6 +115,25 @@ describe("fixtures/giulia-plan.json", () => {
       }
       for (const t of card.tips) {
         expect(recorded.has(t.source_id)).toBe(true);
+      }
+    }
+  });
+});
+
+describe("fixtures/giulia-plan.json quotes", () => {
+  it("quotes each source word for word from its vd-moving snapshot", () => {
+    for (const card of Object.values(plan.cards)) {
+      const quotes = [
+        ...card.why.evidence.map((e) => ({ ...e })),
+        ...card.tips.map((t) => ({ ...t, sha256: undefined })),
+      ];
+      for (const q of quotes) {
+        const source = packSources.get(q.source_id);
+        expect(source, q.source_id).toBeDefined();
+        expect(source?.text, `${card.stepId} → ${q.source_id}`).toContain(
+          normalise(q.quote),
+        );
+        if (q.sha256) expect(q.sha256).toBe(source?.sha256);
       }
     }
   });
