@@ -8,8 +8,6 @@ import { handleIntake, UnknownPackError } from "@/lib/intake/handle-intake";
 import { fileCatalog } from "@/lib/intake/packs";
 import { IntakeRequestSchema, IntakeResponseSchema } from "@/lib/schemas";
 
-export const runtime = "nodejs";
-
 /** Bodies are small JSON (text + facts); anything bigger is not ours. */
 const MAX_BODY_BYTES = 64 * 1024;
 
