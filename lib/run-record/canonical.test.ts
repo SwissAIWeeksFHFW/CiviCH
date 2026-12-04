@@ -52,6 +52,63 @@ describe("canonicalJson", () => {
   it("names the path of the offending value", () => {
     expect(() => canonicalJson({ a: [{ b: Number.NaN }] })).toThrow(/a\.0\.b/);
   });
+
+  it("sorts keys inside objects nested in arrays, keeping array order", () => {
+    expect(
+      canonicalJson([[{ b: 1, a: [2, 1] }], [], [[{ d: undefined, c: null }]]]),
+    ).toBe('[[{"a":[2,1],"b":1}],[],[[{"c":null}]]]');
+  });
+
+  it("writes array holes as null, like JSON.stringify", () => {
+    const sparse = [1, , 2];
+    expect(canonicalJson(sparse)).toBe("[1,null,2]");
+    expect(canonicalJson(sparse)).toBe(JSON.stringify(sparse));
+    expect(canonicalJson(new Array(2))).toBe("[null,null]");
+  });
+
+  it("accepts objects without a prototype", () => {
+    const bare = Object.create(null) as Record<string, unknown>;
+    bare["b"] = 1;
+    bare["a"] = 2;
+    expect(canonicalJson(bare)).toBe('{"a":2,"b":1}');
+  });
+
+  it("throws on a top-level undefined instead of returning a non-string", () => {
+    expect(() => canonicalJson(undefined)).toThrow(CanonicalJsonError);
+  });
+
+  it("throws on non-plain objects instead of hashing them as {}", () => {
+    for (const value of [
+      new Date("2027-03-01T00:00:00Z"),
+      new Map([["a", 1]]),
+      new Set([1]),
+      Buffer.from("abc"),
+      new Uint8Array([1, 2]),
+      /re/,
+      new (class Point {
+        x = 1;
+      })(),
+    ]) {
+      expect(() => canonicalJson({ v: value })).toThrow(/v: /);
+    }
+  });
+
+  it("throws on cycles instead of overflowing the stack", () => {
+    const loop: Record<string, unknown> = { a: 1 };
+    loop["self"] = { back: loop };
+    expect(() => canonicalJson(loop)).toThrow(/self\.back: .*cycle/);
+
+    const list: unknown[] = [];
+    list.push(list);
+    expect(() => canonicalJson(list)).toThrow(CanonicalJsonError);
+  });
+
+  it("serialises the same object twice when it is shared, not cyclic", () => {
+    const shared = { z: 1, y: [2] };
+    expect(canonicalJson({ a: shared, b: [shared] })).toBe(
+      '{"a":{"y":[2],"z":1},"b":[{"y":[2],"z":1}]}',
+    );
+  });
 });
 
 describe("sha256", () => {
