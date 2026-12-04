@@ -77,3 +77,51 @@ quote check, and a model is tempted to stitch across the gaps.
 `vd-naturalisation-prestation` carries the same conditions, the fees and the
 document list in full. Re-add the other page only if the content ever lands in
 the HTML.
+
+## `vd-marriage` sources and pack (fetched 2026-12-04, #64)
+
+The second rule-checked pack, deliberately smaller than `vd-moving`: 8 steps
+around one appointment chain (open the preparatory procedure → close it →
+celebrate), plus what follows the wedding. The état civil of Vaud is a single
+cantonal office since late 2022, so there is no commune-by-commune branch.
+
+| Topic | Sources |
+|---|---|
+| Overview | `chch-mariage`, `chch-regimes-matrimoniaux` |
+| Preparatory procedure | `vd-mariage`, `vd-ppm-suisses`, `vd-ppm-etrangers` |
+| Procedure in detail | `vd-mariage-informations-complementaires` |
+| Office | `vd-etat-civil-adresse` |
+| Fiancé living abroad (SPOP) | `vd-sejour-en-vue-de-mariage` |
+
+Choices made where the sources say nothing or disagree:
+- **Anchor `wedding_date`.** The only deadline the sources state as a day count
+  is "la célébration du mariage peut avoir lieu au plus tard 3 mois après la
+  clôture de la procédure préparatoire", so `close_ppm` is due `days: -90`
+  before the wedding and `celebrate_wedding` on the day itself.
+- **No deadline on `open_ppm`.** "Prochaines disponibilités dans 2 mois" is
+  appointment availability, not a legal limit, and "au plus tôt 1 an avant" is
+  an earliest date, not a due date. Both are subtasks instead.
+- **Fee.** `FeeSchema` holds one amount, so `open_ppm` carries `chf: 250` with
+  the range "entre CHF 250.– et CHF 500.–" and the possible extra costs in the
+  note. The wedding itself has no fee field: the amount is "indiqué dans la
+  convocation" and no page gives it. The CHF 75 no-show charge is a subtask of
+  `close_ppm`, not a fee.
+- **No documents on `open_ppm`.** Both the cantonal and the ch.ch page say the
+  office tells you which documents to produce without listing them; the lists
+  live in PDF forms, which are not snapshotted. The field stays empty rather
+  than guessed.
+- **`pre_reserve_date` keys on `both_swiss`.** The source restricts
+  pre-reservation to "personnes de nationalité suisse ou déjà enregistrées dans
+  le registre informatisé de l'état civil"; the second half would need a fact
+  nobody can answer about themselves, so the rule uses nationality and the
+  register alternative is a subtask.
+- **After the wedding the sources conflict.** ch.ch tells you to notify the
+  commune; the cantonal page says the commune, the OFS and the AVS are informed
+  automatically. `notify_after_marriage` lists the ones you must do yourself
+  and states the automatic ones as a subtask, citing both pages.
+
+`packs/vd-marriage/pack.test.ts` runs the real engine (`evaluate`, `layout`,
+`nextQuestions`) over the persona Noémie & Samir, checks the status of all 8
+steps, the two deadline dates, the order of the appointment chain, and that a
+set of facts with gaps leaves the dependent steps **undecidable** instead of
+dropping them.
