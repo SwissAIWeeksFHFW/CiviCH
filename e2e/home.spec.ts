@@ -41,7 +41,7 @@ test.describe("home screen", () => {
       chat.getByText("I'm moving from Morges to Lausanne"),
     ).toBeVisible();
 
-    await expect(chat.getByText(/can't reach Apertus/)).toBeVisible();
+    await expect(chat.getByText(/This is the demo/)).toBeVisible();
     await chat.getByLabel("Your answer").fill("With my dog");
     await chat.getByRole("button", { name: "Send" }).click();
     await expect(chat.getByText("With my dog")).toBeVisible();

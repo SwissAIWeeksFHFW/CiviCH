@@ -35,7 +35,11 @@ function firstMessage(start: IntakeStart): string {
     : messages.home.procedures[start.procedure.id].title;
 }
 
-export function IntakeApp() {
+/**
+ * @param mock Mock mode (CIVICH_MOCK=1): requests without a recording fall
+ *   back to the demo script instead of showing an error.
+ */
+export function IntakeApp({ mock = false }: { mock?: boolean }) {
   const [state, dispatch] = useReducer(intakeReducer, initialIntakeState);
   const threadEnd = useRef<HTMLDivElement>(null);
 
@@ -76,7 +80,14 @@ export function IntakeApp() {
         <SiteHeader />
         <HomeScreen
           onStart={(start) =>
-            dispatch({ type: "startLive", text: firstMessage(start) })
+            dispatch({
+              type: "startLive",
+              text: firstMessage(start),
+              ...(start.kind === "procedure" && {
+                packId: start.procedure.packId,
+              }),
+              fallback: mock ? demoScript : null,
+            })
           }
         />
         <SiteFooter />

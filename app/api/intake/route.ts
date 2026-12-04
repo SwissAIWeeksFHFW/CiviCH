@@ -6,7 +6,12 @@ import { loadPrompt } from "@/lib/apertus/prompts";
 import { getServerEnv } from "@/lib/env";
 import { handleIntake, UnknownPackError } from "@/lib/intake/handle-intake";
 import { fileCatalog } from "@/lib/intake/packs";
-import { IntakeRequestSchema, IntakeResponseSchema } from "@/lib/schemas";
+import { PackLoadError } from "@/lib/engine/pack-errors";
+import {
+  IntakeRequestSchema,
+  IntakeResponseSchema,
+  type ErrorCode,
+} from "@/lib/schemas";
 
 /** Bodies are small JSON (text + facts); anything bigger is not ours. */
 const MAX_BODY_BYTES = 64 * 1024;
@@ -19,15 +24,20 @@ const DEMO_TODAY = "2026-12-04";
 
 const packs = fileCatalog();
 
-function error(status: number, code: string, message: string) {
+function error(status: number, code: ErrorCode, message: string) {
   return Response.json({ error: { code, message } }, { status });
 }
 
 export async function POST(request: Request): Promise<Response> {
-  const raw = await request.text();
-  if (raw.length > MAX_BODY_BYTES) {
-    return error(400, "invalid_request", "The request is too large.");
+  const tooLarge = () =>
+    error(400, "invalid_request", "The request is too large.");
+  // Refuse early when the client says the body is too big; the header can
+  // be missing or wrong, so the bytes read are checked as well.
+  if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) {
+    return tooLarge();
   }
+  const raw = await request.text();
+  if (Buffer.byteLength(raw, "utf8") > MAX_BODY_BYTES) return tooLarge();
   let body: unknown;
   try {
     body = JSON.parse(raw);
@@ -63,9 +73,19 @@ export async function POST(request: Request): Promise<Response> {
     if (err instanceof ApertusError) {
       return Response.json(err.toResponseBody(), { status: err.status });
     }
-    if (err instanceof UnknownPackError) {
+    if (
+      err instanceof UnknownPackError ||
+      (err instanceof PackLoadError && err.errorCode === "unknown_pack")
+    ) {
       return error(404, "unknown_pack", "There is no such procedure pack.");
     }
-    throw err;
+    // Only the error's class name is logged: messages may carry details.
+    console.error(
+      JSON.stringify({
+        event: "intake.error",
+        error: err instanceof Error ? err.name : typeof err,
+      }),
+    );
+    return error(500, "internal_error", "Something went wrong on our side.");
   }
 }

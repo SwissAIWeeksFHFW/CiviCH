@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { IntakeResponse, Question } from "@/lib/schemas";
 import { booleanAnswer } from "./answer-value";
 import { demoScript } from "./demo-script";
+import { localizeQuestion } from "./localize-question";
 import {
   initialIntakeState,
   intakeReducer,
@@ -20,6 +21,9 @@ const q = (factId: string, type: Question["type"]): Question => ({
 });
 const children = q("has_children", "boolean");
 const nationality = q("nationality", "text");
+/** What the chat shows: the catalogue's English wording. */
+const childrenEn = localizeQuestion(children);
+const nationalityEn = localizeQuestion(nationality);
 
 const run = (state: IntakeState, ...actions: IntakeAction[]) =>
   actions.reduce(intakeReducer, state);
@@ -77,8 +81,11 @@ describe("intakeReducer, live mode", () => {
       ["has_dog", true],
     ]);
     expect(pendingAsk(s)).toMatchObject({
-      ask: { kind: "question", question: children },
+      ask: { kind: "question", question: childrenEn },
     });
+    expect(s.entries.at(-1)?.text).toBe(
+      "Are school-age children moving with you?",
+    );
   });
 
   it("ignores answers to stale requests", () => {
@@ -116,7 +123,7 @@ describe("intakeReducer, live mode", () => {
     s = run(s, { type: "say", text: "I'm Italian" });
     expect(s.request).toMatchObject({
       kind: "read",
-      body: { text: "I'm Italian", answering: nationality },
+      body: { text: "I'm Italian", answering: nationalityEn },
     });
     s = reply(s, {
       proposedFacts: [
@@ -142,7 +149,7 @@ describe("intakeReducer, live mode", () => {
     s = reply(s, { proposedFacts: [], next: [children], done: false });
     expect(s.phase).toBe("asking");
     expect(pendingAsk(s)).toMatchObject({
-      ask: { kind: "question", question: children },
+      ask: { kind: "question", question: childrenEn },
     });
   });
 
@@ -206,5 +213,91 @@ describe("intakeReducer, live mode", () => {
       "Moving from Morges to Lausanne with my dog",
     );
     expect(pendingAsk(demo)).toMatchObject({ ask: { kind: "restatement" } });
+  });
+
+  it("skips classifying when a procedure was picked", () => {
+    const s = run(initialIntakeState, {
+      type: "startLive",
+      text: "I'm moving",
+      packId: "vd-moving",
+    });
+    expect(s.request).toMatchObject({
+      kind: "begin",
+      body: { packId: "vd-moving", facts: [] },
+    });
+    const asking = reply(s, {
+      proposedFacts: [],
+      next: [children],
+      done: false,
+    });
+    expect(asking.phase).toBe("asking");
+    expect(pendingAsk(asking)).toMatchObject({
+      ask: { kind: "question", question: childrenEn },
+    });
+  });
+
+  it("says so when a picked procedure has no pack", () => {
+    const none = run(initialIntakeState, {
+      type: "startLive",
+      text: "Become Swiss",
+      packId: null,
+    });
+    expect(none.phase).toBe("done");
+    expect(none.request).toBeNull();
+
+    const missing = run(initialIntakeState, {
+      type: "startLive",
+      text: "I'm getting married",
+      packId: "marriage",
+    });
+    const s = intakeReducer(missing, {
+      type: "failed",
+      id: missing.request?.id ?? -1,
+      code: "unknown_pack",
+    });
+    expect(s.phase).toBe("done");
+    expect(s.packId).toBeUndefined();
+  });
+
+  describe("in mock mode", () => {
+    const mockStart = run(initialIntakeState, {
+      type: "startLive",
+      text: "Moving with my dog",
+      fallback: demoScript,
+    });
+
+    it("starts the demo when the opening text has no recording", () => {
+      const s = intakeReducer(mockStart, {
+        type: "failed",
+        id: mockStart.request?.id ?? -1,
+        code: "apertus_unavailable",
+      });
+      expect(s.mode).toBe("demo");
+      expect(s.phase).toBe("confirm");
+      expect(s.entries.map((e) => e.text)).not.toContain(
+        "I can't reach Apertus right now. You can try again, or try the demo with a sample move.",
+      );
+    });
+
+    it("asks for the widget when a typed answer has no recording", () => {
+      let s = run(initialIntakeState, {
+        type: "startLive",
+        text: "I'm moving",
+        packId: "vd-moving",
+        fallback: demoScript,
+      });
+      s = reply(s, { proposedFacts: [], next: [children], done: false });
+      s = run(s, { type: "say", text: "two kids" });
+      s = intakeReducer(s, {
+        type: "failed",
+        id: s.request?.id ?? -1,
+        code: "apertus_unavailable",
+      });
+      expect(s.phase).toBe("asking");
+      expect(s.mode).toBe("live");
+      expect(pendingAsk(s)).toMatchObject({
+        ask: { kind: "question", question: childrenEn },
+      });
+    });
   });
 });

@@ -1,15 +1,16 @@
 // Co-authored-by: Claude Code <noreply@anthropic.com>
-// The intake conversation. E2E runs in mock mode, where /api/intake has no
-// recording for these inputs and answers 503: the chat says so and offers
-// the demo, which runs on fixture data (Giulia).
+// The intake conversation in mock mode (no Apertus). A picked procedure
+// needs no model call: the engine's questions are asked in English. Free
+// text has no recording, so the chat goes straight to the demo (Giulia).
 import { expect, test, type Page } from "@playwright/test";
 
 async function startMoving(page: Page) {
   await page.goto("/");
-  await page.getByRole("button", { name: /I'm moving/ }).click();
+  const input = page.getByLabel("Describe what you need to do");
+  await input.fill("I'm moving from Morges to Lausanne");
+  await input.press("Enter");
   const chat = page.getByRole("region", { name: "Conversation" });
-  await expect(chat.getByText(/can't reach Apertus/)).toBeVisible();
-  await chat.getByRole("button", { name: "Try the demo" }).click();
+  await expect(chat.getByText(/This is the demo/)).toBeVisible();
   return chat;
 }
 
@@ -77,15 +78,59 @@ test("the conversation works with the keyboard only", async ({ page }) => {
   await expect(chat.getByRole("button", { name: "B permit" })).toBeVisible();
 });
 
-test("when Apertus can't be reached, Try again asks once more", async ({
+test("a picked procedure asks the engine's questions in English", async ({
   page,
 }) => {
   await page.goto("/");
   await page.getByRole("button", { name: /I'm moving/ }).click();
   const chat = page.getByRole("region", { name: "Conversation" });
-  await chat.getByRole("button", { name: "Try again" }).click();
-  await expect(chat.getByText(/can't reach Apertus/)).toHaveCount(2);
-  await expect(chat.getByRole("button", { name: "Try the demo" })).toHaveCount(
-    1,
-  );
+
+  await chat.getByLabel("Which commune are you moving from?").fill("Morges");
+  await chat.getByRole("button", { name: "OK" }).click();
+  await chat
+    .getByLabel("Which commune in Vaud are you moving to?")
+    .fill("Lausanne");
+  await chat.getByRole("button", { name: "OK" }).click();
+  await chat.getByLabel("When do you move in?").fill("2027-03-01");
+  await chat.getByRole("button", { name: "OK" }).click();
+
+  // Typed answers need the model, which mock mode doesn't have.
+  await chat.getByLabel("Your answer").fill("a C permit");
+  await chat.getByRole("button", { name: "Send" }).click();
+  await expect(chat.getByText(/can't read typed answers/)).toBeVisible();
+
+  await chat.getByRole("button", { name: "C permit" }).click();
+  await chat
+    .getByRole("group", {
+      name: "Do you have a vehicle registered in your name?",
+    })
+    .getByRole("button", { name: "Yes" })
+    .click();
+  await chat
+    .getByRole("group", { name: "Do you have a dog?" })
+    .getByRole("button", { name: "No" })
+    .click();
+  await chat
+    .getByRole("group", { name: "Are school-age children moving with you?" })
+    .getByRole("button", { name: "No" })
+    .click();
+
+  await expect(chat.getByText(/That's all I need for now/)).toBeVisible();
+  await expect(chat).not.toContainText(/Quel|Avez-vous|Dans quelle/);
+  const facts = chat.getByRole("region", { name: "What I know about you" });
+  await expect(facts.getByRole("listitem")).toHaveText([
+    "Morges → Lausanne",
+    "1 March 2027",
+    "C permit",
+    "Car",
+    "No dog",
+    "No children",
+  ]);
+});
+
+test("a procedure without a pack says so", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /Become Swiss/ }).click();
+  const chat = page.getByRole("region", { name: "Conversation" });
+  await expect(chat.getByText(/don't have checked rules/)).toBeVisible();
 });

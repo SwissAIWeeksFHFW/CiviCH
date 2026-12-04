@@ -4,10 +4,11 @@ import { expect, test, type Page } from "@playwright/test";
 
 async function finishIntake(page: Page) {
   await page.goto("/");
-  await page.getByRole("button", { name: /I'm moving/ }).click();
+  // Free text has no recording in mock mode, so this runs the demo.
+  const input = page.getByLabel("Describe what you need to do");
+  await input.fill("I'm moving from Morges to Lausanne");
+  await input.press("Enter");
   const chat = page.getByRole("region", { name: "Conversation" });
-  // Mock mode has no recording for this text, so go through the demo.
-  await chat.getByRole("button", { name: "Try the demo" }).click();
   await chat.getByRole("button", { name: "Yes" }).click();
   await chat.getByRole("button", { name: "No", exact: true }).click();
   await chat.getByRole("button", { name: "B permit" }).click();

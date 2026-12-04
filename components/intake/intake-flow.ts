@@ -20,6 +20,7 @@ import {
 import type { Answer } from "./answer-value";
 import type { IntakeFailure } from "./intake-api";
 import { factChips } from "./fact-chips";
+import { localizeQuestion } from "./localize-question";
 
 /** What the assistant would get back from /api/intake for the opening text. */
 export type IntakeScript = {
@@ -63,10 +64,11 @@ export type Phase =
 
 /**
  * - classify: read the opening text (or a correction) into a procedure.
+ * - begin: the user picked a procedure; ask the engine for its questions.
  * - read: read a typed answer to the open question.
  * - next: the user confirmed a fact; ask the engine what is left.
  */
-export type IntakeRequestKind = "classify" | "read" | "next";
+export type IntakeRequestKind = "classify" | "begin" | "read" | "next";
 
 export type PendingRequest = {
   id: number;
@@ -93,11 +95,22 @@ export type IntakeState = {
   /** The last request sent, so a failure can be retried. */
   lastRequest: PendingRequest | null;
   requestSeq: number;
+  /**
+   * Mock mode only: the demo script to switch to when a request has no
+   * recording, instead of an error (the demo must always work offline).
+   */
+  fallback: IntakeScript | null;
 };
 
 export type IntakeAction =
   | { type: "start"; text: string; script: IntakeScript }
-  | { type: "startLive"; text: string }
+  | {
+      type: "startLive";
+      text: string;
+      /** Picked on the home screen: skip classifying. null = no pack. */
+      packId?: string | null;
+      fallback?: IntakeScript | null;
+    }
   | { type: "response"; id: number; response: IntakeResponse }
   | { type: "failed"; id: number; code: IntakeFailure }
   | { type: "retry" }
@@ -122,6 +135,7 @@ export const initialIntakeState: IntakeState = {
   request: null,
   lastRequest: null,
   requestSeq: 0,
+  fallback: null,
 };
 
 const t = messages.chat;
@@ -232,11 +246,12 @@ function onResponse(
   r: IntakeResponse,
   answering: Question | undefined,
 ): IntakeState {
+  const next = r.next.map(localizeQuestion);
   const base: IntakeState = {
     ...state,
     request: null,
-    questions: r.next,
-    seen: remember(state.seen, r.next),
+    questions: next,
+    seen: remember(state.seen, next),
   };
   switch (kind) {
     case "classify":
@@ -251,16 +266,7 @@ function onResponse(
         };
       }
       if (r.procedure.packId === null) {
-        // No pack: the AI-drafted tier (US-13) is not built yet, so say so.
-        return {
-          ...base,
-          phase: "done",
-          entries: push(
-            state,
-            { role: "assistant", text: r.procedure.restatement },
-            { role: "assistant", text: t.noPack },
-          ),
-        };
+        return noPack(base, r.procedure.restatement);
       }
       return {
         ...base,
@@ -302,9 +308,49 @@ function onResponse(
       };
     }
 
+    case "begin":
+      return askNextOrFinish(base, state.facts, {
+        role: "assistant",
+        text: t.begin,
+      });
+
     case "next":
       return askNextOrFinish(base, state.facts);
   }
+}
+
+/** No pack: the AI-drafted tier (US-13) is not built yet, so say so. */
+function noPack(state: IntakeState, restatement?: string): IntakeState {
+  return {
+    ...state,
+    phase: "done",
+    request: null,
+    packId: undefined,
+    entries: push(
+      state,
+      ...(restatement
+        ? [{ role: "assistant" as const, text: restatement }]
+        : []),
+      { role: "assistant", text: t.noPack },
+    ),
+  };
+}
+
+/** Restart the conversation from the user's first words on the demo script. */
+function startDemo(state: IntakeState, script: IntakeScript): IntakeState {
+  const demo = intakeReducer(initialIntakeState, {
+    type: "start",
+    text: state.entries[0]?.role === "user" ? state.entries[0].text : "",
+    script,
+  });
+  return {
+    ...demo,
+    entries: push(
+      state,
+      { role: "assistant", text: t.demoStarted },
+      ...demo.entries.slice(1),
+    ),
+  };
 }
 
 function reask(lead: string, question: Question | undefined): NewEntry[] {
@@ -355,18 +401,29 @@ export function intakeReducer(
         ],
       };
 
-    case "startLive":
+    case "startLive": {
       if (state.phase !== "home") return state;
-      return withRequest(
-        {
-          ...initialIntakeState,
-          mode: "live",
-          context: clip(action.text),
-          entries: [{ id: 0, role: "user", text: action.text }],
-        },
-        "classify",
-        { text: clip(action.text), facts: [] },
-      );
+      const started: IntakeState = {
+        ...initialIntakeState,
+        mode: "live",
+        fallback: action.fallback ?? null,
+        context: clip(action.text),
+        entries: [{ id: 0, role: "user", text: action.text }],
+      };
+      if (action.packId === null) return noPack(started);
+      if (action.packId !== undefined) {
+        // The procedure is known: no model call, the engine asks.
+        return withRequest({ ...started, packId: action.packId }, "begin", {
+          text: clip(action.text),
+          packId: action.packId,
+          facts: [],
+        });
+      }
+      return withRequest(started, "classify", {
+        text: clip(action.text),
+        facts: [],
+      });
+    }
 
     case "response": {
       if (state.request?.id !== action.id) return state;
@@ -378,8 +435,28 @@ export function intakeReducer(
       );
     }
 
-    case "failed":
-      if (state.request?.id !== action.id) return state;
+    case "failed": {
+      const { request } = state;
+      if (request?.id !== action.id) return state;
+      if (request.kind === "begin" && action.code === "unknown_pack") {
+        return noPack(state);
+      }
+      if (state.fallback) {
+        // Mock mode: a request without a recording is expected, not an
+        // error. Typed answers need the model, so ask for the widget.
+        if (request.kind === "read") {
+          return {
+            ...state,
+            phase: "asking",
+            request: null,
+            entries: push(
+              state,
+              ...reask(t.typedOffline, request.body.answering),
+            ),
+          };
+        }
+        return startDemo(state, state.fallback);
+      }
       return {
         ...state,
         phase: "failed",
@@ -391,27 +468,15 @@ export function intakeReducer(
             : t.somethingWrong,
         }),
       };
+    }
 
     case "retry":
       if (state.phase !== "failed" || !state.lastRequest) return state;
       return withRequest(state, state.lastRequest.kind, state.lastRequest.body);
 
-    case "useDemo": {
+    case "useDemo":
       if (state.phase !== "failed") return state;
-      const demo = intakeReducer(initialIntakeState, {
-        type: "start",
-        text: state.context,
-        script: action.script,
-      });
-      return {
-        ...demo,
-        entries: push(
-          state,
-          { role: "assistant", text: t.demoStarted },
-          ...demo.entries.slice(1),
-        ),
-      };
-    }
+      return startDemo(state, action.script);
 
     case "confirm": {
       if (state.phase === "understood") {
