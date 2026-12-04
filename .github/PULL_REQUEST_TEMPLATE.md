@@ -1,4 +1,4 @@
-<!-- Title: Conventional Commits, imperative, ≤ 50 characters (e.g. "feat: add symptom journal screen") -->
+<!-- Title: Conventional Commits, imperative, ≤ 50 characters (e.g. "feat(intake): add canton picker widget") -->
 
 <!-- One or two sentences: what this PR does and which user story it belongs to. -->
 
@@ -19,11 +19,11 @@ Closes #
 - [ ]
 
 ## Testing
-<!-- Which tests were added (unit, Compose, emulator) and what they cover.
+<!-- Which tests were added (Vitest unit, Playwright e2e) and what they cover.
      Screenshots or a short video for UI changes. -->
 -
 
-`./gradlew ktfmtFormat check` passes locally.
+`pnpm lint && pnpm typecheck && pnpm test` passes locally.
 
 ## AI usage
 <!-- Every AI that wrote code is credited at the top of the file: `// Co-authored-by: <AI name>` (see AGENTS.md). -->
