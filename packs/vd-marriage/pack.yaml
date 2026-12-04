@@ -1,0 +1,312 @@
+# Getting married in Canton Vaud. Second rule-checked pack, deliberately
+# smaller than vd-moving: 8 steps around one appointment chain.
+#
+# Every fee, deadline, office and document below is taken from a snapshot in
+# sources/ (AGENTS.md §7). Where no snapshot states a deadline or a fee, the
+# field is left out on purpose; do not fill it in from memory. The état civil
+# of Vaud is a single cantonal office since late 2022, so there is no
+# commune-by-commune branch here.
+id: vd-marriage
+version: 0.3.0
+title: Se marier dans le canton de Vaud
+anchor: wedding_date
+
+phases:
+  - id: before_wedding
+    label: Jusqu'au mariage
+  - id: after_wedding
+    label: Après le mariage
+
+facts:
+  - id: wedding_date
+    type: date
+    question: Quand souhaitez-vous célébrer votre mariage ?
+    why: La célébration doit avoir lieu au plus tard 3 mois après la clôture de la procédure préparatoire, donc la clôture se fait au plus tôt 3 mois avant cette date, et les disponibilités de rendez-vous sont d'environ 2 mois.
+  - id: wedding_canton
+    type: choice
+    question: Où souhaitez-vous célébrer votre mariage ?
+    why: La procédure préparatoire se fait dans le canton de domicile, mais célébrer dans un autre canton demande une autorisation et l'accord de l'office du lieu choisi.
+    # No "abroad" option. The sources describe a wedding abroad only in
+    # outline (a "procédure spéciale", a possible certificat de capacité
+    # matrimoniale, the foreign office) and give no sequence, fees or
+    # documents. A pack that offered the option would put the whole Vaud
+    # chain on the board with a confident Vaud office, which is worse than
+    # saying nothing: that case belongs to the AI-drafted tier
+    # (non-negotiable 8). See packs/README.md.
+    options: [vaud, other_canton]
+  - id: both_swiss
+    type: boolean
+    question: Les deux fiancé-e-s sont-ils/elles de nationalité suisse ?
+    why: L'état civil vaudois a deux procédures d'ouverture distinctes, et la préréservation d'une date n'est ouverte qu'aux personnes suisses ou déjà inscrites au registre de l'état civil.
+  - id: fiance_abroad_non_eu
+    type: boolean
+    question: L'un-e des fiancé-e-s, ressortissant-e d'un État hors UE/AELE, doit-il/elle entrer en Suisse pour le mariage ?
+    # Deliberately narrow: the only snapshot we have on this is filed under
+    # "types de séjour Etats tiers", so its six-document list does not apply
+    # to an EU/AELE fiancé-e. Asking the wider question would put a step and
+    # a document list on their board that no source supports.
+    why: Un-e fiancé-e ressortissant-e d'un État hors UE/AELE a besoin d'une autorisation de séjour en vue de mariage, délivrée par le Service de la population.
+  - id: common_surname
+    type: boolean
+    question: Souhaitez-vous porter un nom de famille commun après le mariage ?
+    why: Si vous changez de nom, vos papiers d'identité et vos cartes doivent être refaits après le mariage.
+
+steps:
+  # ---- Avant le mariage -----------------------------------------------------
+  - id: open_ppm
+    title: Ouvrir la procédure préparatoire de mariage
+    phase: before_wedding
+    applies_if: true
+    after: []
+    # "entre 250 fr. et 500 fr." (vd-mariage). FeeSchema holds one amount, so
+    # the range and the possible extra costs are in the note.
+    fee:
+      chf: 250
+      note: Entre CHF 250.– et CHF 500.– ; des frais additionnels sont possibles si une authentification de documents étrangers est requise ou selon le lieu de célébration.
+    office: vd_etat_civil
+    how: either
+    # The pages say the office tells you which documents to produce; they do
+    # not list them, so this stays empty rather than guessed.
+    documents: []
+    subtasks:
+      - Remplir le formulaire d'ouverture de procédure préparatoire de mariage (formulaire distinct selon que les deux fiancé-e-s sont suisses ou non)
+      - Compter environ 2 mois d'attente pour le prochain rendez-vous disponible, et quelques mois de plus si des documents étrangers doivent être vérifiés
+      - Ne pas fixer de date de célébration avant la fin de la procédure ; une préréservation est possible au plus tôt 1 an avant
+      - Si vous attendez un enfant, ouvrir le dossier le plus rapidement possible et indiquer le terme de la naissance
+    sources: [vd-mariage, vd-ppm-suisses, vd-ppm-etrangers, chch-mariage]
+
+  - id: pre_reserve_date
+    title: Préréserver une date et une salle de mariage
+    phase: before_wedding
+    # Narrower than the source on purpose. It also allows people "déjà
+    # enregistrées dans le registre informatisé de l'état civil", which nobody
+    # can reliably answer about themselves, so the rule keys on nationality
+    # and the register alternative is a subtask. Excluding someone who could
+    # have pre-reserved costs them a convenience; including someone who cannot
+    # would put a step on the board that the office refuses.
+    applies_if:
+      and:
+        - "==": [{ var: wedding_canton }, vaud]
+        - "==": [{ var: both_swiss }, true]
+    after: [open_ppm]
+    office: vd_etat_civil
+    how: either
+    documents: []
+    subtasks:
+      - Préréserver au plus tôt 1 an avant la célébration
+      - La préréservation n'est ouverte qu'aux personnes de nationalité suisse ou déjà enregistrées dans le registre informatisé de l'état civil (événement d'état civil en Suisse après 2005)
+      - Consulter la liste des salles de mariage du canton
+    sources: [vd-mariage, vd-mariage-informations-complementaires]
+
+  - id: authorise_other_canton
+    title: Demander l'autorisation de célébrer le mariage hors du canton
+    phase: before_wedding
+    applies_if:
+      "==": [{ var: wedding_canton }, other_canton]
+    after: [open_ppm]
+    office: vd_etat_civil
+    how: in_person
+    documents: []
+    subtasks:
+      - Demander l'autorisation de célébrer le mariage à l'officier-ère qui clôture la procédure préparatoire
+      - Obtenir l'accord de l'Office de l'état civil de l'arrondissement choisi pour la cérémonie
+    sources: [vd-mariage-informations-complementaires, chch-mariage]
+
+  - id: close_ppm
+    title: Clôturer la procédure préparatoire au mariage
+    phase: before_wedding
+    # No deadline field. "La célébration du mariage peut avoir lieu au plus
+    # tard 3 mois après la clôture de la procédure préparatoire" bounds the
+    # closure from BELOW: it must happen no earlier than 3 months before the
+    # wedding, or the procedure expires before the ceremony. `DeadlineSchema`
+    # can only say "due by", and a due-by date here would tell the couple to
+    # close early, which is the one thing that breaks their wedding. The rule
+    # is a subtask until the schema can express "not before".
+    applies_if: true
+    after: [open_ppm]
+    office: vd_etat_civil
+    how: in_person
+    documents:
+      - Une pièce d'identité valide pour chaque fiancé-e (un permis de séjour ne suffit pas)
+    subtasks:
+      - "Clôturer la procédure au plus tôt 3 mois avant la date du mariage : la célébration peut avoir lieu au plus tard 3 mois après la clôture"
+      - Arriver avec 2 dates de mariage souhaitées si la célébration a lieu dans le canton de Vaud et qu'aucune préréservation n'a été fixée
+      - Signer la déclaration relative aux conditions du mariage et recevoir l'avis de fin de procédure (entretien d'environ 30 minutes)
+      - Payer le montant du mariage indiqué dans la convocation, pour ne pas avoir à le faire le jour de l'union
+      - Si vous ne parlez pas couramment le français, prévenir l'officier-ère au plus tard 1 semaine avant ; l'entretien peut alors durer 1 heure
+      - Un émolument supplémentaire de CHF 75.– est dû en cas d'absence au rendez-vous sans préavis de 24 heures
+    sources: [vd-mariage-informations-complementaires, vd-mariage, chch-mariage]
+
+  - id: residence_permit_for_marriage
+    title: Demander une autorisation de séjour en vue de mariage
+    phase: before_wedding
+    applies_if:
+      "==": [{ var: fiance_abroad_non_eu }, true]
+    after: [close_ppm]
+    office: vd_spop_etrangers
+    how: either
+    documents:
+      - Copie du passeport, y c. copie du visa
+      - Photocopie de la pièce d'identité ou du titre de séjour du futur conjoint ou partenaire en Suisse
+      - Copie de l'avis de clôture de la procédure préparatoire du mariage avec la date fixée pour la célébration
+      - Justificatifs démontrant que les moyens financiers sont assurés de manière durable
+      - Copie du bail à loyer du futur conjoint en Suisse
+      - Extrait original du casier judiciaire étranger ou document équivalent (18 à 65 ans ; peut être transmis ultérieurement)
+    subtasks:
+      - La procédure préparatoire doit être close et la date de célébration fixée avant que le Service de la population puisse autoriser l'entrée en Suisse
+      - Prévoir 1 photo pour le rapport d'arrivée au moment de s'annoncer à la commune
+      - Il n'y a pas de droit à obtenir une autorisation de séjour pour ce motif
+    sources: [vd-sejour-en-vue-de-mariage, chch-mariage]
+
+  - id: celebrate_in_vaud
+    title: Célébrer le mariage dans le canton de Vaud
+    phase: before_wedding
+    applies_if:
+      "==": [{ var: wedding_canton }, vaud]
+    # The permit is listed too: the fiancé-e must be allowed into Switzerland
+    # before the ceremony. `layout` drops the edge when that step is excluded.
+    after: [close_ppm, residence_permit_for_marriage]
+    deadline:
+      relative_to: wedding_date
+      days: 0
+    office: vd_etat_civil
+    how: in_person
+    documents:
+      - Une pièce d'identité ou un passeport valide pour chaque fiancé-e et pour les deux témoins (un permis de séjour ne suffit pas)
+    subtasks:
+      - Prévoir deux témoins majeurs et capables de discernement
+      - Arriver 10 minutes à l'avance ; la célébration dure généralement entre 15 et 30 minutes
+      - Faire appel à un interprète de votre choix et à votre charge si vous ne comprenez pas la langue de l'office
+      - Signer l'union à l'issue de la cérémonie et recevoir l'acte de mariage
+    sources: [vd-mariage-informations-complementaires, chch-mariage]
+
+  # Same ceremony, different authority. Sending someone marrying in Geneva to
+  # Avenue de Sévelin is the kind of confident error a rule-checked card must
+  # not make, so the office comes from the rule, not from the pack's own canton.
+  - id: celebrate_other_canton
+    title: Célébrer le mariage dans le canton choisi
+    phase: before_wedding
+    applies_if:
+      "==": [{ var: wedding_canton }, other_canton]
+    after: [close_ppm, authorise_other_canton, residence_permit_for_marriage]
+    deadline:
+      relative_to: wedding_date
+      days: 0
+    office: chosen_canton_etat_civil
+    how: in_person
+    documents:
+      - L'autorisation de célébrer le mariage remise à la clôture de la procédure préparatoire
+      - Une pièce d'identité ou un passeport valide pour chaque fiancé-e et pour les deux témoins (un permis de séjour ne suffit pas)
+    subtasks:
+      - La célébration a lieu dans la salle des mariages du canton choisi, avec l'accord de l'Office de l'état civil de l'arrondissement concerné
+      - Prévoir deux témoins majeurs et capables de discernement
+      - Faire appel à un interprète de votre choix et à votre charge si vous ne comprenez pas la langue de l'office
+      - Signer l'union à l'issue de la cérémonie et recevoir l'acte de mariage
+    sources: [vd-mariage-informations-complementaires, chch-mariage]
+
+  # ---- Après le mariage -----------------------------------------------------
+  - id: notify_after_marriage
+    title: Annoncer votre nouvel état civil
+    phase: after_wedding
+    applies_if: true
+    after: [celebrate_in_vaud, celebrate_other_canton]
+    # No snapshot gives a deadline for these announcements.
+    office: employers_and_insurers
+    how: either
+    documents: []
+    subtasks:
+      - Signaler le changement à l'administration fiscale cantonale, à votre employeur, à votre banque, à la poste et à vos assurances
+      - L'administration communale de domicile, l'Office fédéral de la statistique et les organes de l'AVS sont informés automatiquement par l'état civil
+      - Commander en ligne les actes et documents officiels liés au mariage si vous en avez besoin
+    sources: [chch-mariage, vd-mariage-informations-complementaires]
+
+  - id: update_documents
+    title: Faire refaire vos documents au nouveau nom
+    phase: after_wedding
+    applies_if:
+      "==": [{ var: common_surname }, true]
+    after: [celebrate_in_vaud, celebrate_other_canton]
+    office: document_issuers
+    how: either
+    documents:
+      - Votre acte de mariage
+    subtasks:
+      - Faire changer votre carte d'identité et votre passeport
+      - Faire changer votre permis de conduire
+      - Faire changer votre carte bancaire et votre carte de crédit
+      - Le double nom commun n'est pas autorisé ; un « nom d'alliance » avec trait d'union n'est pas inscrit au registre de l'état civil
+    sources: [chch-mariage, vd-mariage-informations-complementaires]
+
+offices:
+  vd_etat_civil:
+    name: État civil du canton de Vaud, Service de la population
+    url: https://www.vd.ch/population/etat-civil/mariage
+    address: Avenue de Sévelin 46, 1014 Lausanne
+    phone: "+41 21 557 07 07"
+  chosen_canton_etat_civil:
+    name: Office de l'état civil du lieu choisi pour la célébration
+  vd_spop_etrangers:
+    name: Service de la population, division étrangers
+    url: https://www.vd.ch/themes/population/population-etrangere/entree-et-sejour/etats-tiers/sejour-en-vue-de-mariage-ou-de-partenariat
+  employers_and_insurers:
+    name: Administration fiscale cantonale, employeur, banque, poste et assurances
+  document_issuers:
+    name: Les autorités et établissements qui délivrent vos documents
+
+sources:
+  - id: chch-mariage
+    title: "Le mariage en Suisse"
+    publisher: "ch.ch (Confédération, cantons et communes)"
+    url: "https://www.ch.ch/fr/famille-et-partenariat/mariage--concubinat--partenariat/mariage/"
+    fetched: "2026-12-04"
+    snapshot: "sources/chch-mariage.txt"
+    sha256: "eb00390bcafefb219de0b4ae5aa51ac1670b485b379144c6445582e046c88504"
+  - id: chch-regimes-matrimoniaux
+    title: "Effets économiques du mariage en Suisse"
+    publisher: "ch.ch (Confédération, cantons et communes)"
+    url: "https://www.ch.ch/fr/famille-et-partenariat/mariage--concubinat--partenariat/regimes-matrimoniaux-et-imposition/"
+    fetched: "2026-12-04"
+    snapshot: "sources/chch-regimes-matrimoniaux.txt"
+    sha256: "5f9424aa9db7c2bbec825778210ef5380e22c40b59a8ffe344896980c320d871"
+  - id: vd-mariage
+    title: "Mariage"
+    publisher: "État de Vaud, Office de l'état civil"
+    url: "https://www.vd.ch/population/etat-civil/mariage"
+    fetched: "2026-12-04"
+    snapshot: "sources/vd-mariage.txt"
+    sha256: "347ee0032ee18c27b255704aa1ae25aaf60822a0e33363d1e1309177e718b01e"
+  - id: vd-ppm-suisses
+    title: "Ouvrir une procédure préparatoire de mariage – deux fiancé-e-s suisses"
+    publisher: "État de Vaud, Office de l'état civil"
+    url: "https://www.vd.ch/population/etat-civil/mariage/ouvrir-une-procedure-preparatoire-de-mariage-deux-fiance-e-s-suisses"
+    fetched: "2026-12-04"
+    snapshot: "sources/vd-ppm-suisses.txt"
+    sha256: "82ede193c64ac9a0711b860f0825d7a78a5ec347fd194fc7d2f9654c521299c1"
+  - id: vd-ppm-etrangers
+    title: "Ouvrir une procédure préparatoire de mariage – un ou deux fiancé-e-s étranger-e-s"
+    publisher: "État de Vaud, Office de l'état civil"
+    url: "https://www.vd.ch/population/etat-civil/mariage/ouvrir-une-procedure-preparatoire-de-mariage-un-ou-deux-fiance-e-s-etranger-e-s"
+    fetched: "2026-12-04"
+    snapshot: "sources/vd-ppm-etrangers.txt"
+    sha256: "cf5f38e4b8b1aedcb620d641ed9df47326a692558214f05abe3d4f77a3862663"
+  - id: vd-mariage-informations-complementaires
+    title: "Informations complémentaires concernant la procédure de mariage"
+    publisher: "État de Vaud, Office de l'état civil"
+    url: "https://www.vd.ch/population/etat-civil/mariage/informations-complementaires-concernant-la-procedure-de-mariage"
+    fetched: "2026-12-04"
+    snapshot: "sources/vd-mariage-informations-complementaires.txt"
+    sha256: "7359fafcd4a2aeddd9dd1e223a5f33857998ebb6e94660059724bb979346bbb1"
+  - id: vd-etat-civil-adresse
+    title: "Adresse de l'état civil vaudois avec ouverture de guichets sans rendez-vous"
+    publisher: "État de Vaud, Office de l'état civil"
+    url: "https://www.vd.ch/population/etat-civil/adresse-de-letat-civil-vaudois-avec-ouverture-de-guichets-sans-rendez-vous"
+    fetched: "2026-12-04"
+    snapshot: "sources/vd-etat-civil-adresse.txt"
+    sha256: "6d66c6f292b07f6eecea557c1aabd8a3d5185e25ea69611b41cc767b9c251db7"
+  - id: vd-sejour-en-vue-de-mariage
+    title: "Séjour en vue de mariage ou de partenariat"
+    publisher: "État de Vaud, Service de la population (SPOP)"
+    url: "https://www.vd.ch/themes/population/population-etrangere/entree-et-sejour/etats-tiers/sejour-en-vue-de-mariage-ou-de-partenariat"
+    fetched: "2026-12-04"
+    snapshot: "sources/vd-sejour-en-vue-de-mariage.txt"
+    sha256: "38369128ac61cefd449cdc5de143b83c3177f59a87e94e9863fae45d53392ffb"

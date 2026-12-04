@@ -1,0 +1,74 @@
+[
+  {
+    "id": "chch-mariage",
+    "title": "Le mariage en Suisse",
+    "publisher": "ch.ch (Confédération, cantons et communes)",
+    "url": "https://www.ch.ch/fr/famille-et-partenariat/mariage--concubinat--partenariat/mariage/",
+    "snapshot": "sources/chch-mariage.txt",
+    "fetched": "2026-12-04",
+    "sha256": "eb00390bcafefb219de0b4ae5aa51ac1670b485b379144c6445582e046c88504"
+  },
+  {
+    "id": "chch-regimes-matrimoniaux",
+    "title": "Effets économiques du mariage en Suisse",
+    "publisher": "ch.ch (Confédération, cantons et communes)",
+    "url": "https://www.ch.ch/fr/famille-et-partenariat/mariage--concubinat--partenariat/regimes-matrimoniaux-et-imposition/",
+    "snapshot": "sources/chch-regimes-matrimoniaux.txt",
+    "fetched": "2026-12-04",
+    "sha256": "5f9424aa9db7c2bbec825778210ef5380e22c40b59a8ffe344896980c320d871"
+  },
+  {
+    "id": "vd-mariage",
+    "title": "Mariage",
+    "publisher": "État de Vaud, Office de l'état civil",
+    "url": "https://www.vd.ch/population/etat-civil/mariage",
+    "snapshot": "sources/vd-mariage.txt",
+    "fetched": "2026-12-04",
+    "sha256": "347ee0032ee18c27b255704aa1ae25aaf60822a0e33363d1e1309177e718b01e"
+  },
+  {
+    "id": "vd-ppm-suisses",
+    "title": "Ouvrir une procédure préparatoire de mariage – deux fiancé-e-s suisses",
+    "publisher": "État de Vaud, Office de l'état civil",
+    "url": "https://www.vd.ch/population/etat-civil/mariage/ouvrir-une-procedure-preparatoire-de-mariage-deux-fiance-e-s-suisses",
+    "snapshot": "sources/vd-ppm-suisses.txt",
+    "fetched": "2026-12-04",
+    "sha256": "82ede193c64ac9a0711b860f0825d7a78a5ec347fd194fc7d2f9654c521299c1"
+  },
+  {
+    "id": "vd-ppm-etrangers",
+    "title": "Ouvrir une procédure préparatoire de mariage – un ou deux fiancé-e-s étranger-e-s",
+    "publisher": "État de Vaud, Office de l'état civil",
+    "url": "https://www.vd.ch/population/etat-civil/mariage/ouvrir-une-procedure-preparatoire-de-mariage-un-ou-deux-fiance-e-s-etranger-e-s",
+    "snapshot": "sources/vd-ppm-etrangers.txt",
+    "fetched": "2026-12-04",
+    "sha256": "cf5f38e4b8b1aedcb620d641ed9df47326a692558214f05abe3d4f77a3862663"
+  },
+  {
+    "id": "vd-mariage-informations-complementaires",
+    "title": "Informations complémentaires concernant la procédure de mariage",
+    "publisher": "État de Vaud, Office de l'état civil",
+    "url": "https://www.vd.ch/population/etat-civil/mariage/informations-complementaires-concernant-la-procedure-de-mariage",
+    "snapshot": "sources/vd-mariage-informations-complementaires.txt",
+    "fetched": "2026-12-04",
+    "sha256": "7359fafcd4a2aeddd9dd1e223a5f33857998ebb6e94660059724bb979346bbb1"
+  },
+  {
+    "id": "vd-etat-civil-adresse",
+    "title": "Adresse de l'état civil vaudois avec ouverture de guichets sans rendez-vous",
+    "publisher": "État de Vaud, Office de l'état civil",
+    "url": "https://www.vd.ch/population/etat-civil/adresse-de-letat-civil-vaudois-avec-ouverture-de-guichets-sans-rendez-vous",
+    "snapshot": "sources/vd-etat-civil-adresse.txt",
+    "fetched": "2026-12-04",
+    "sha256": "6d66c6f292b07f6eecea557c1aabd8a3d5185e25ea69611b41cc767b9c251db7"
+  },
+  {
+    "id": "vd-sejour-en-vue-de-mariage",
+    "title": "Séjour en vue de mariage ou de partenariat",
+    "publisher": "État de Vaud, Service de la population (SPOP)",
+    "url": "https://www.vd.ch/themes/population/population-etrangere/entree-et-sejour/etats-tiers/sejour-en-vue-de-mariage-ou-de-partenariat",
+    "snapshot": "sources/vd-sejour-en-vue-de-mariage.txt",
+    "fetched": "2026-12-04",
+    "sha256": "38369128ac61cefd449cdc5de143b83c3177f59a87e94e9863fae45d53392ffb"
+  }
+]
