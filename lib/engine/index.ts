@@ -5,6 +5,14 @@
 // imports what it needs directly (e.g. "@/lib/facts"), never from here.
 export { evaluate } from "./evaluate";
 export {
+  buildJustification,
+  buildJustifications,
+  type JustificationDraft,
+  JustificationDraftSchema,
+  JustificationError,
+  type JustificationErrorReason,
+} from "./justification";
+export {
   layout,
   LayoutError,
   type LayoutErrorReason,
