@@ -7,6 +7,7 @@ import {
   type Pack,
   type StepDecision,
 } from "@/lib/schemas";
+import { canonicalJson } from "@/lib/run-record/canonical";
 
 /**
  * The engine's half of a card's Justification (ARCHITECTURE.md section 6,
@@ -82,8 +83,8 @@ export function buildJustification(
     facts_used: trace.factsUsed,
     rule: {
       id: trace.rule.id,
-      // Compact JSON, the form cards display and the fixture records.
-      expr: JSON.stringify(trace.rule.expr),
+      // Canonical JSON, the form cards display and the fixture records.
+      expr: canonicalJson(trace.rule.expr),
       result: trace.result,
     },
     // Only an undecidable step has facts to ask the office about.
