@@ -32,8 +32,13 @@ The script fails on a 404 or near-empty page. `packs/vd-moving/sources.test.ts` 
 
 Health insurance is covered only by the ch.ch checklist ("Informez de votre changement d'adresse : … votre caisse-maladie …"). No official page states a deadline for it.
 
-**Points for the pack author (#63):**
-- **Arrival deadline:** `vd-changement-adresse` (canton) says 8 days and in person. `lausanne-arrivee-*` says 14 days and online. Take the commune's page for Lausanne, or leave the step undecidable.
-- **Departure from Morges:** `morges-depart-*` asks for the counter or a letter, but `vd-changement-adresse` lists Morges and Lausanne among the eDéménagement communes.
-- **Permit renewal fees** are on `morges-renouvellement-permis`. The Lausanne arrival pages give no fee.
+## `vd-moving` pack (`pack.yaml`, #63)
+
+12 steps for a move within Vaud, written for the Morges → Lausanne demo. `packs/vd-moving/pack.test.ts` loads it with `loadPack`, checks that every step cites a source, and checks the rule results for Giulia against `fixtures/giulia-plan.json`. `versions.json` maps each pack version to its `packHash`. Bump `version` and add an entry whenever steps, rules or sources change.
+
+Choices made where the sources disagree or say nothing:
+- **Arrival deadline:** for Lausanne, the commune's 14 days (`lausanne-arrivee-*`). For other communes, the canton's 8 days in person (`vd-changement-adresse`).
+- **Leaving Morges:** no deadline, because LCH art. 6 says "sans délai". The step offers the counter, a letter or eDéménagement, since the canton lists Morges among eDéménagement communes.
+- **No fee** for registering in Lausanne or renewing a permit: Lausanne's pages give none, and Morges's fee table applies to Morges. **No deadline** for the health insurer or the school. **No deadline** for mail forwarding either: the Post asks for "quatre jours ouvrables", which a calendar-day deadline cannot express. It is listed as a subtask instead.
+- **Permit renewal** applies to B and L permits that expire within 3 months (`permit_expires_soon`), from `vd-edemenagement`.
 - **AMICUS:** the page carries a dated maintenance notice. Refresh it before the demo if its hash causes churn.
