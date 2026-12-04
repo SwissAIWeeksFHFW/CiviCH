@@ -1,0 +1,30 @@
+<!-- Title: Conventional Commits, imperative, ≤ 50 characters (e.g. "feat: add symptom journal screen") -->
+
+<!-- One or two sentences: what this PR does and which user story it belongs to. -->
+
+Closes #
+
+## Changes
+<!-- The main changes, grouped by class or screen. Say why when it isn't obvious.
+     If something differs from the issue, say so in bold and update the issue. -->
+-
+
+## For the team
+<!-- What others need to know: new fakes or helpers to reuse, conventions, known conflicts
+     with other open PRs, what is left for a later PR. Write "Nothing" if there's nothing. -->
+-
+
+## Status of the definition of done
+<!-- Copy the issue's checklist and tick what this PR does. -->
+- [ ]
+
+## Testing
+<!-- Which tests were added (unit, Compose, emulator) and what they cover.
+     Screenshots or a short video for UI changes. -->
+-
+
+`./gradlew ktfmtFormat check` passes locally.
+
+## AI usage
+<!-- Every AI that wrote code is credited at the top of the file: `// Co-authored-by: <AI name>` (see AGENTS.md). -->
+Implemented with AI. Reviewed by me.
