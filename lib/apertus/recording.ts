@@ -7,7 +7,8 @@
 // - `withRecorder` wraps the live transport and writes each answered request
 //   to that folder. Dev only (CIVICH_RECORD=1, refused in production) and
 //   only with synthetic personas such as Giulia: a recording holds the whole
-//   prompt, so it must never contain real personal data.
+//   text prompt, so it must never contain real personal data. Images and
+//   other non-text parts are stored as their sha256 only, never their bytes.
 //
 // Both keep the ChatTransport contract, so callTool's deadline, abort signal
 // and repair retry behave the same in mock mode.
@@ -16,7 +17,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import { ApertusError } from "./errors";
-import { requestHash } from "./request-hash";
+import { redactRequest, requestHash } from "./request-hash";
 import {
   ChatResponseSchema,
   type ChatRequest,
@@ -31,7 +32,10 @@ export const RecordingSchema = z.object({
   requestHash: z.string().regex(/^[0-9a-f]{64}$/),
   /** Day of recording (YYYY-MM-DD), for humans. */
   recorded: z.iso.date(),
-  /** The full chat request, so the hash can be re-checked and the fixture read. */
+  /**
+   * The chat request with images and other non-text parts replaced by their
+   * sha256, so the hash can be re-checked and the fixture read.
+   */
   request: z.looseObject({
     model: z.string(),
     messages: z.array(z.unknown()),
@@ -83,7 +87,7 @@ export function toRecording(
   return {
     requestHash: requestHash(request),
     recorded,
-    request: { ...request },
+    request: redactRequest(request),
     response,
   };
 }

@@ -93,6 +93,72 @@ describe("withRecorder", () => {
   });
 });
 
+describe("recording a request with an uploaded image", () => {
+  // Stand-in document: the bytes must never reach the recording.
+  const imageBase64 = Buffer.from("PERMIT-B Giulia Rossi 1990-05-12").toString(
+    "base64",
+  );
+  const imageRequest: ChatRequest = {
+    model: "swiss-ai/apertus-v1.5-70b",
+    messages: [
+      { role: "system", content: "Extract the permit fields." },
+      {
+        role: "user",
+        content: [
+          { type: "text", text: "Here is my permit." },
+          {
+            type: "image_url",
+            image_url: { url: `data:image/jpeg;base64,${imageBase64}` },
+          },
+        ],
+      },
+    ],
+    temperature: 0,
+  };
+
+  it("stores the image as its sha256 only, never its bytes", async () => {
+    const { transport } = liveStub();
+    await withRecorder(transport, dir)(imageRequest, opts);
+
+    const [file] = await readdir(dir);
+    const text = await readFile(path.join(dir, String(file)), "utf8");
+    expect(text).not.toContain(imageBase64);
+    expect(text).not.toContain("data:image");
+    expect(text).not.toContain("Giulia");
+
+    const saved = RecordingSchema.parse(JSON.parse(text));
+    expect(saved.request.messages[1]).toEqual({
+      role: "user",
+      content: [
+        { type: "text", text: "Here is my permit." },
+        { type: "image_url", sha256: expect.stringMatching(/^[0-9a-f]{64}$/) },
+      ],
+    });
+    // The stored, redacted request hashes like the real one.
+    expect(requestHash(saved.request)).toBe(requestHash(imageRequest));
+    expect(file).toBe(`${requestHash(imageRequest)}.json`);
+  });
+
+  it("replays for the same image and not for a different one", async () => {
+    const { transport } = liveStub();
+    await withRecorder(transport, dir)(imageRequest, opts);
+    const replay = createReplayTransport(dir);
+
+    await expect(replay(imageRequest, opts)).resolves.toEqual(response);
+
+    const otherImage = structuredClone(imageRequest);
+    const parts = otherImage.messages[1]?.content;
+    if (!Array.isArray(parts)) throw new Error("fixture shape");
+    parts[1] = {
+      type: "image_url",
+      image_url: { url: "data:image/jpeg;base64,b3RoZXI=" },
+    };
+    await expect(replay(otherImage, opts)).rejects.toMatchObject({
+      code: "apertus_unavailable",
+    });
+  });
+});
+
 describe("createReplayTransport", () => {
   it("answers a recorded request without calling anything else", async () => {
     const { transport, calls } = liveStub();
