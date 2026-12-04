@@ -7,7 +7,9 @@ Read this before touching the repo. It is the single source of team conventions;
 
 ## 1. What CiviCH is
 
-A web app for the Swiss AI Weeks hackathon (FHFW, 23 h, team of 4). A resident describes a civic procedure in their own words ("I'm moving from Lausanne to Zürich on 1 March with my dog, a B permit and a car"); CiviCH asks only what it needs, optionally reads their documents, and builds a **plan board**: phased step cards with deadlines, fees, documents, dependencies, and for every card a justification trail back to a quoted official source.
+A web app for the Swiss AI Weeks hackathon (FHFW, 23 h, team of 4). A resident describes a civic procedure in their own words ("I'm moving from Morges to Lausanne on 1 March with my dog, a B permit and a car"); CiviCH asks only what it needs, optionally reads their documents, and builds a **plan board**: phased step cards with deadlines, fees, documents, dependencies, and for every card a justification trail back to a quoted official source.
+
+**Scope: Canton Vaud only.** One pack, `vd-moving` (`packs/vd-moving/`), for moving within Vaud; demo persona Giulia moves Morges → Lausanne. Authorities: the communal Contrôle des habitants (Office de la population in Lausanne), SPOP (Service de la population) for permits, SAN (Service des automobiles et de la navigation) for licence and vehicle, the commune's dog registration + AMICUS, the health insurer, and ch.ch for the overview. Sources and UI facts are mostly French. Other cantons are out of scope; don't add packs, examples or copy for them.
 
 **Hackathon question:** what can *public* AI do that private APIs can't? Our answer: CiviCH runs on **Apertus 1.5** (fully open Swiss model, hosted API, OpenAI-compatible). Every plan ships a **run record** (model + weights version, prompt hashes, pack + source snapshot hashes, settings, confirmed facts) that anyone can **replay** (`civich replay bundle.json`) and check.
 
@@ -70,10 +72,12 @@ npx civich replay plan-bundle.json   # re-run a plan bundle and compare
 | Var | Purpose |
 |---|---|
 | `APERTUS_BASE_URL` | OpenAI-compatible endpoint of the hosted Apertus 1.5 API |
-| `APERTUS_API_KEY` | Secret. Server-only |
+| `APERTUS_API_KEY` | Secret. Server-only. Locally in `.env.local`; in CI from the repo secret `APERTUS_KEY` |
 | `APERTUS_MODEL` | Exact, pinned model ID (e.g. `swiss-ai/Apertus-v1.5-70B`) |
 | `CIVICH_MOCK` | `1` = use recorded responses; the demo must always work in this mode |
 | Provider display config (name, location, retention) | Feeds the trust bar; exact names decided at scaffold time |
+
+**API key in CI.** The GitHub Actions repository secret `APERTUS_KEY` holds the Apertus key; workflows map it to the app variable (`APERTUS_API_KEY: ${{ secrets.APERTUS_KEY }}`). Default CI jobs run with `CIVICH_MOCK=1` and no key; only explicitly gated jobs call live Apertus. Never echo, log or upload the key.
 
 Before every push: `pnpm lint && pnpm typecheck && pnpm test`. UI changes also run `pnpm e2e`.
 
@@ -226,7 +230,7 @@ Implemented with AI. Reviewed by me.
 
 **Accessibility: WCAG 2.2 AA.** Semantic HTML first, shadcn/Radix primitives for interactive widgets, everything keyboard-operable with visible focus, labels on every input, contrast ≥ 4.5:1, status changes announced (`aria-live` for the build timeline and plan diff), meaning never conveyed by colour alone (badges carry text/icons), respects `prefers-reduced-motion`. The demo must be passable keyboard-only.
 
-**i18n-ready.** No user-facing strings inlined in components; keep them in a message catalogue keyed by ID (EN first; DE/FR/IT are US-17). Format dates/money with `Intl` (`de-CH` style dates, CHF). Quoted sources stay in their original language.
+**i18n-ready.** No user-facing strings inlined in components; keep them in a message catalogue keyed by ID (EN first; DE/FR/IT are US-17). Format dates/money with `Intl` (`fr-CH` style dates, CHF). Quoted sources stay in their original language.
 
 **Security (OWASP Top 10 mindset).**
 - Validate and size-limit all input (upload type + size, text length); resize images ≤ 1024 px and strip EXIF in the browser before upload.
@@ -250,7 +254,7 @@ Implemented with AI. Reviewed by me.
 - Run records use canonical JSON (sorted keys) before hashing. Replay must report "identical plan structure" for the same bundle.
 - Mock recordings contain no real personal data (use personas).
 
-**Procedure pack authoring** (`packs/<pack-id>/`: YAML pack + `sources/` snapshots; track D owns):
+**Procedure pack authoring** (`packs/<pack-id>/`, e.g. `packs/vd-moving/`: YAML pack + `sources/` snapshots; track D owns):
 - Follow the pack format in [`ARCHITECTURE.md`](ARCHITECTURE.md); every `fact` carries a `why` (non-negotiable 7).
 - Every step cites ≥ 1 source. Every source has `url`, `fetched`, `snapshot` path and `sha256` of the snapshot file. Snapshots are the plain text as fetched; never edit them (re-fetch and re-hash instead).
 - Figures (fees, deadlines) come from a source, never from memory or the model. If it can't be sourced, the step is left undecidable (⚠ Unverified) or the field is omitted.
