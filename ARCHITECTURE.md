@@ -334,7 +334,7 @@ Inside the `/api/plan` stream, errors arrive as an `error` event (the HTTP statu
 
 **Not used:** thinking mode, because it can't be combined with tool calls. *(Optional)* if the host supports it, a separate non-tool call may show reasoning in the audit panel only; it never affects the plan.
 
-**Images.** One image per extract request, resized to ≤1024 px on the long side (≈4k tokens at ~1k tokens per 512×512 tile). The image is held in memory for the call only: never written to disk, logged, cached or recorded.
+**Images.** One image per extract request, resized to ≤1024 px on the long side (measured ≈4.2k prompt tokens at 1024×1024, see `docs/apertus-endpoint.md`). The image is held in memory for the call only: never written to disk, logged, cached or recorded.
 
 **Mock mode.** With `CIVICH_MOCK=1`, `callTool` looks up `fixtures/apertus/<sha256(canonical request)>.json` instead of calling the API; unknown requests fail with `apertus_unavailable`. A dev-only recorder *(flag name provisional: `CIVICH_RECORD=1`)* writes these fixtures from real calls and is only used with synthetic personas (Giulia), never real user data. Mock mode covers the scripted demo path, not arbitrary input.
 
@@ -460,7 +460,7 @@ type RunManifest = {
 
 ## 14. Open questions
 
-1. **Provider:** which provider issued our key, its server location and data-retention terms. This decides the 🇨🇭 badge and the retention text in the consent sheet and data-flow table. Record in `docs/apertus-endpoint.md`.
+1. **Provider:** *answered.* Public AI (`api.publicai.co`); server location not stated, logs kept up to 90 days, no DPA. The 🇨🇭 badge stays off and the consent sheet shows a disclaimer instead. See [`docs/apertus-endpoint.md`](docs/apertus-endpoint.md).
 2. **Stack:** Next.js + TypeScript only, React Flow for the board: not formally confirmed. If it changes, sections 2, 3, 11 and 13 change; the data model and pipeline don't.
-3. **Endpoint capabilities:** seed support, thinking mode availability, exact served model revision, image limits.
+3. **Endpoint capabilities:** *answered* (probe run 2026-12-04). Text, images (PNG/JPEG/WebP, ~4.2k prompt tokens at 1024 px), forced tool calls, `json_schema` and ~24k-token prompts all work; temperature 0 gave 5/5 identical outputs; `seed` is accepted but has no observable effect; no thinking output by default and no separate thinking model listed; the served revision is identified only by vLLM `system_fingerprint`. See [`docs/apertus-endpoint.md`](docs/apertus-endpoint.md).
 4. **Text-similarity metric** for replay and the explain call granularity (per step vs. batched) are to be fixed during implementation.
