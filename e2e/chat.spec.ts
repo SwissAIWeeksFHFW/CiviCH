@@ -60,14 +60,75 @@ test("Not quite asks for a correction, then restates", async ({ page }) => {
   await expect(chat.getByRole("button", { name: "Yes" })).toBeVisible();
 });
 
+/** The accessible name of whatever has focus right now. */
+async function focused(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    const el = document.activeElement;
+    if (!el || el === document.body) return "(body)";
+    const label =
+      el.getAttribute("aria-label") ??
+      (el.id
+        ? document.querySelector(`label[for="${el.id}"]`)?.textContent
+        : null) ??
+      el.textContent;
+    return (label ?? el.tagName).trim();
+  });
+}
+
+/** Presses Tab until `name` has focus, and reports how many presses it took. */
+async function tabTo(page: Page, name: RegExp, limit = 6): Promise<number> {
+  for (let presses = 1; presses <= limit; presses++) {
+    await page.keyboard.press("Tab");
+    if (name.test(await focused(page))) return presses;
+  }
+  throw new Error(
+    `nothing matching ${name} had focus after ${limit} Tab presses; ` +
+      `focus is on "${await focused(page)}"`,
+  );
+}
+
+// Drives the flow with real Tab presses rather than calling .focus() on the
+// next control: a test that focuses what it wants passes whatever the tab
+// order is, and hid that focus dropped to <body> after every answer (#126).
 test("the conversation works with the keyboard only", async ({ page }) => {
   const chat = await startMoving(page);
-  const yes = chat.getByRole("button", { name: "Yes" });
-  await yes.focus();
+  await expect(chat.getByRole("button", { name: "Yes" })).toBeVisible();
+
+  // The restatement takes focus when it appears, so Yes is reachable without
+  // tabbing through the thread.
+  expect(await focused(page)).toMatch(/Yes/);
   await page.keyboard.press("Enter");
-  const no = chat.getByRole("button", { name: "No", exact: true });
-  await expect(no).toBeVisible();
-  await no.focus();
+
+  // Each answer must hand focus to the next question, not to <body>.
+  await expect(
+    chat.getByText("Will any children move with you?"),
+  ).toBeVisible();
+  expect(await focused(page)).toMatch(/No/);
   await page.keyboard.press("Space");
+
   await expect(chat.getByRole("button", { name: "B permit" })).toBeVisible();
+  // The permit question's first option, so focus moved into the new widget.
+  expect(await focused(page)).toMatch(/None, I'm Swiss/);
+  // "Why I ask" is reachable from the answer buttons in a few presses.
+  expect(await tabTo(page, /Why I ask/)).toBeLessThanOrEqual(5);
+
+  // Tab order then reaches the composer, which is the last control.
+  await tabTo(page, /Your answer/, 3);
+});
+
+test("the nationality question can be answered from the keyboard", async ({
+  page,
+}) => {
+  const chat = await startMoving(page);
+  await chat.getByRole("button", { name: "Yes" }).click();
+  await chat.getByRole("button", { name: "No", exact: true }).click();
+  await chat.getByRole("button", { name: "B permit" }).click();
+
+  // A text question focuses its input, so the answer can be typed straight
+  // away and submitted with Enter.
+  await expect(chat.getByLabel("What is your nationality?")).toBeFocused();
+  await page.keyboard.type("Italian");
+  await page.keyboard.press("Enter");
+
+  await expect(chat.getByText(/That's all I need for now/)).toBeVisible();
 });
