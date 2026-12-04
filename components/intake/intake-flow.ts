@@ -2,6 +2,7 @@
 // The intake conversation as a pure reducer: restatement → Yes / Not quite →
 // one question at a time → done. Until /api/intake is wired (#53) it runs on
 // a fixture script (demo-script.ts); the reducer itself stays the same.
+import { answeredFacts } from "@/lib/facts";
 import type { ConfirmedFact, Fact, Question } from "@/lib/schemas";
 import { messages } from "@/lib/i18n/messages";
 import type { Answer } from "./answer-value";
@@ -67,12 +68,21 @@ function push(
   ];
 }
 
-/** The next question whose fact is still unknown, if any. */
+/**
+ * The next question whose fact is still unanswered, if any.
+ *
+ * "Unanswered" is `isAnswered` from lib/facts, the same test the engine uses:
+ * a fact only counts once the user has confirmed it and it has a value. An
+ * id on its own is not enough — a proposal the user never ticked, or an
+ * "I don't know", would otherwise skip the question and leave nothing on
+ * screen, since factChips renders no chip for either.
+ */
 export function nextQuestion(
   questions: readonly Question[],
   facts: readonly Fact[],
 ): Question | undefined {
-  return questions.find((q) => !facts.some((f) => f.id === q.factId));
+  const answered = answeredFacts(facts);
+  return questions.find((q) => !answered.has(q.factId));
 }
 
 /** The question or restatement the user should answer now, if any. */

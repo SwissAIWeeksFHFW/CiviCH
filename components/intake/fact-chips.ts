@@ -2,6 +2,7 @@
 // Confirmed facts → chips for the "What I know about you" card (Figma v2
 // 38:615). Labels come from the catalogue and the questions' option labels,
 // never from model output.
+import { isAnswered } from "@/lib/facts";
 import type { Fact, Question } from "@/lib/schemas";
 import { format } from "@/lib/i18n/format";
 import { locale, messages } from "@/lib/i18n/messages";
@@ -46,17 +47,23 @@ function chipLabel(fact: Fact, questions: readonly Question[]): string | null {
   return value;
 }
 
-/** Only confirmed facts are shown; the route is one "From → To" chip. */
+/**
+ * Only answered facts are shown; the route is one "From → To" chip.
+ *
+ * Answered means `isAnswered`: confirmed and with a value. Filtering on
+ * `confirmed` alone let a null value through, and the route chip stringifies
+ * its two values, so a half-known route rendered as "Morges → null".
+ */
 export function factChips(
   facts: readonly Fact[],
   questions: readonly Question[] = [],
 ): FactChip[] {
-  const confirmed = facts.filter((f) => f.confirmed);
-  const from = confirmed.find((f) => f.id === "from_municipality");
-  const to = confirmed.find((f) => f.id === "to_municipality");
+  const answered = facts.filter(isAnswered);
+  const from = answered.find((f) => f.id === "from_municipality");
+  const to = answered.find((f) => f.id === "to_municipality");
   const chips: FactChip[] = [];
 
-  for (const fact of confirmed) {
+  for (const fact of answered) {
     if (from && to && (fact === from || fact === to)) {
       // Show the route once, where the first of the two facts sits.
       if (chips.some((c) => c.key === ROUTE_KEY)) continue;

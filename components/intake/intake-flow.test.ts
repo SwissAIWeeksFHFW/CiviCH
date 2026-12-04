@@ -1,15 +1,23 @@
 // Co-authored-by: Claude Code <noreply@anthropic.com>
 import { describe, expect, it } from "vitest";
-import { ConfirmedFactSchema } from "@/lib/schemas";
+import { ConfirmedFactSchema, type Fact, type Question } from "@/lib/schemas";
 import { booleanAnswer, choiceAnswer, textAnswer } from "./answer-value";
 import { demoScript, questions } from "./demo-script";
 import {
   initialIntakeState,
   intakeReducer,
+  nextQuestion,
   pendingAsk,
   type IntakeAction,
   type IntakeState,
 } from "./intake-flow";
+
+const fact = (id: string, value: Fact["value"]): Fact => ({
+  id,
+  value,
+  source: "user",
+  confirmed: true,
+});
 
 const run = (...actions: IntakeAction[]): IntakeState =>
   actions.reduce(intakeReducer, initialIntakeState);
@@ -102,5 +110,46 @@ describe("intakeReducer", () => {
 
   it("reset returns to the home screen", () => {
     expect(run(start, { type: "reset" })).toEqual(initialIntakeState);
+  });
+});
+
+describe("nextQuestion: what counts as answered (#125)", () => {
+  const question: Question = {
+    factId: "has_dog",
+    type: "boolean",
+    text: "Are you moving with a dog?",
+    why: "Dogs are registered with your new commune.",
+  };
+
+  it("asks the question when no fact answers it", () => {
+    expect(nextQuestion([question], [])).toBe(question);
+  });
+
+  it("stops asking once the fact is answered", () => {
+    expect(nextQuestion([question], [fact("has_dog", true)])).toBeUndefined();
+  });
+
+  it("keeps asking when the fact has no value", () => {
+    // "I don't know" cannot answer the question, and factChips renders no chip
+    // for it either, so skipping it would leave nothing on screen.
+    expect(nextQuestion([question], [fact("has_dog", null)])).toBe(question);
+  });
+
+  it("keeps asking when the fact is only a proposal", () => {
+    // Non-negotiable 3: model output is a proposal until the user ticks it.
+    const proposed: Fact = {
+      id: "has_dog",
+      value: true,
+      source: "document",
+      confirmed: false,
+    };
+
+    expect(nextQuestion([question], [proposed])).toBe(question);
+  });
+
+  it("asks again when an answer is edited back to no value", () => {
+    const facts = [fact("has_dog", true), fact("has_dog", null)];
+
+    expect(nextQuestion([question], facts)).toBe(question);
   });
 });
