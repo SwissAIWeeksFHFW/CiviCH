@@ -2,6 +2,7 @@
 // Chat thread rows from Figma v2: assistant message with avatar (36:154) and
 // the user's bubble (36:160). Model text is rendered as plain text only.
 import Image from "next/image";
+import avatar from "@/public/brand/avatar.svg";
 import type { ReactNode } from "react";
 import { messages } from "@/lib/i18n/messages";
 
@@ -21,7 +22,7 @@ export function AssistantMessage({
         <span aria-hidden className="w-8 shrink-0" />
       ) : (
         <Image
-          src="/brand/avatar.svg"
+          src={avatar}
           alt=""
           width={32}
           height={32}
