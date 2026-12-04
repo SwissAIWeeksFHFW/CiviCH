@@ -54,7 +54,7 @@ Need a change in another track's folder? Open an issue or ask the owner; if you 
 Intended commands (they will work once track C scaffolds the repo; check `package.json` scripts as the real source):
 
 ```bash
-pnpm install          # Node 20+, pnpm
+pnpm install          # Node 22.12+, pnpm
 cp .env.example .env.local   # then fill in values from the team password manager
 pnpm dev              # Next.js dev server
 CIVICH_MOCK=1 pnpm dev   # offline: replays recorded Apertus responses, no API key needed

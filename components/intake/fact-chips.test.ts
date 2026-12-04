@@ -1,5 +1,6 @@
 // Co-authored-by: Claude Code <noreply@anthropic.com>
 import { describe, expect, it } from "vitest";
+import { plainLabel } from "@/lib/i18n/plain-label";
 import { z } from "zod";
 import giuliaPlan from "@/fixtures/giulia-plan.json";
 import questionsJson from "@/fixtures/questions.json";
@@ -19,7 +20,9 @@ const answered = (id: string, value: Fact["value"]): Fact => ({
 
 describe("factChips", () => {
   it("renders Giulia's facts like the Figma card", () => {
-    expect(factChips(giulia, questions).map((c) => c.label)).toEqual([
+    expect(
+      factChips(giulia, questions).map((c) => plainLabel(c.label)),
+    ).toEqual([
       "Morges → Lausanne",
       "1 March 2027",
       "B permit",

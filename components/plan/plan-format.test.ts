@@ -1,5 +1,6 @@
 // Co-authored-by: Claude Code <noreply@anthropic.com>
 import { describe, expect, it } from "vitest";
+import { plainLabel } from "@/lib/i18n/plain-label";
 import {
   formatDay,
   formatFee,
@@ -11,15 +12,19 @@ import {
 
 describe("plan labels", () => {
   it("formats dates like the Figma frames, whatever the time zone", () => {
-    expect(formatDay("2027-03-15")).toBe("15 Mar 2027");
-    expect(formatLongDay("2027-03-01")).toBe("Monday, 1 March 2027");
+    expect(plainLabel(formatDay("2027-03-15"))).toBe("15 Mar 2027");
+    expect(plainLabel(formatLongDay("2027-03-01"))).toBe(
+      "Monday, 1 March 2027",
+    );
   });
 
   it("formats a phase range by month", () => {
-    expect(formatRange({ from: "2026-12-10", to: "2027-02-23" })).toBe(
-      "Dec – Feb",
-    );
-    expect(formatRange({ from: "2027-03-15", to: "2027-03-16" })).toBe("Mar");
+    expect(
+      plainLabel(formatRange({ from: "2026-12-10", to: "2027-02-23" })),
+    ).toBe("Dec – Feb");
+    expect(
+      plainLabel(formatRange({ from: "2027-03-15", to: "2027-03-16" })),
+    ).toBe("Mar");
   });
 
   it("says when a step is due relative to today", () => {
@@ -35,7 +40,7 @@ describe("plan labels", () => {
   });
 
   it("formats fees in CHF", () => {
-    expect(formatFee({ chf: 35 })).toBe("CHF 35");
-    expect(formatFee({ chf: 1250.5 })).toBe("CHF 1'250.5");
+    expect(plainLabel(formatFee({ chf: 35 }))).toBe("CHF 35");
+    expect(plainLabel(formatFee({ chf: 1250.5 }))).toBe("CHF 1'250.5");
   });
 });
