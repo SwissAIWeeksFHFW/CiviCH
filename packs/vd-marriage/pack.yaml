@@ -7,7 +7,7 @@
 # of Vaud is a single cantonal office since late 2022, so there is no
 # commune-by-commune branch here.
 id: vd-marriage
-version: 0.2.0
+version: 0.3.0
 title: Se marier dans le canton de Vaud
 anchor: wedding_date
 
@@ -25,16 +25,27 @@ facts:
   - id: wedding_canton
     type: choice
     question: Où souhaitez-vous célébrer votre mariage ?
-    why: La procédure préparatoire se fait dans le canton de domicile, mais se marier dans un autre canton ou à l'étranger demande des démarches supplémentaires.
-    options: [vaud, other_canton, abroad]
+    why: La procédure préparatoire se fait dans le canton de domicile, mais célébrer dans un autre canton demande une autorisation et l'accord de l'office du lieu choisi.
+    # No "abroad" option. The sources describe a wedding abroad only in
+    # outline (a "procédure spéciale", a possible certificat de capacité
+    # matrimoniale, the foreign office) and give no sequence, fees or
+    # documents. A pack that offered the option would put the whole Vaud
+    # chain on the board with a confident Vaud office, which is worse than
+    # saying nothing: that case belongs to the AI-drafted tier
+    # (non-negotiable 8). See packs/README.md.
+    options: [vaud, other_canton]
   - id: both_swiss
     type: boolean
     question: Les deux fiancé-e-s sont-ils/elles de nationalité suisse ?
     why: L'état civil vaudois a deux procédures d'ouverture distinctes, et la préréservation d'une date n'est ouverte qu'aux personnes suisses ou déjà inscrites au registre de l'état civil.
-  - id: fiance_abroad
+  - id: fiance_abroad_non_eu
     type: boolean
-    question: L'un-e des fiancé-e-s doit-il/elle entrer en Suisse pour le mariage ?
-    why: Un-e fiancé-e domicilié-e à l'étranger a besoin d'une autorisation de séjour en vue de mariage, délivrée par le Service de la population.
+    question: L'un-e des fiancé-e-s, ressortissant-e d'un État hors UE/AELE, doit-il/elle entrer en Suisse pour le mariage ?
+    # Deliberately narrow: the only snapshot we have on this is filed under
+    # "types de séjour Etats tiers", so its six-document list does not apply
+    # to an EU/AELE fiancé-e. Asking the wider question would put a step and
+    # a document list on their board that no source supports.
+    why: Un-e fiancé-e ressortissant-e d'un État hors UE/AELE a besoin d'une autorisation de séjour en vue de mariage, délivrée par le Service de la population.
   - id: common_surname
     type: boolean
     question: Souhaitez-vous porter un nom de famille commun après le mariage ?
@@ -91,7 +102,7 @@ steps:
     title: Demander l'autorisation de célébrer le mariage hors du canton
     phase: before_wedding
     applies_if:
-      "!=": [{ var: wedding_canton }, vaud]
+      "==": [{ var: wedding_canton }, other_canton]
     after: [open_ppm]
     office: vd_etat_civil
     how: in_person
@@ -99,7 +110,6 @@ steps:
     subtasks:
       - Demander l'autorisation de célébrer le mariage à l'officier-ère qui clôture la procédure préparatoire
       - Obtenir l'accord de l'Office de l'état civil de l'arrondissement choisi pour la cérémonie
-      - Pour un mariage à l'étranger, contacter l'office de l'état civil du lieu de célébration, qui peut demander un certificat de capacité matrimoniale
     sources: [vd-mariage-informations-complementaires, chch-mariage]
 
   - id: close_ppm
@@ -131,7 +141,7 @@ steps:
     title: Demander une autorisation de séjour en vue de mariage
     phase: before_wedding
     applies_if:
-      "==": [{ var: fiance_abroad }, true]
+      "==": [{ var: fiance_abroad_non_eu }, true]
     after: [close_ppm]
     office: vd_spop_etrangers
     how: either
@@ -148,10 +158,11 @@ steps:
       - Il n'y a pas de droit à obtenir une autorisation de séjour pour ce motif
     sources: [vd-sejour-en-vue-de-mariage, chch-mariage]
 
-  - id: celebrate_wedding
-    title: Célébrer le mariage
+  - id: celebrate_in_vaud
+    title: Célébrer le mariage dans le canton de Vaud
     phase: before_wedding
-    applies_if: true
+    applies_if:
+      "==": [{ var: wedding_canton }, vaud]
     # The permit is listed too: the fiancé-e must be allowed into Switzerland
     # before the ceremony. `layout` drops the edge when that step is excluded.
     after: [close_ppm, residence_permit_for_marriage]
@@ -169,12 +180,36 @@ steps:
       - Signer l'union à l'issue de la cérémonie et recevoir l'acte de mariage
     sources: [vd-mariage-informations-complementaires, chch-mariage]
 
+  # Same ceremony, different authority. Sending someone marrying in Geneva to
+  # Avenue de Sévelin is the kind of confident error a rule-checked card must
+  # not make, so the office comes from the rule, not from the pack's own canton.
+  - id: celebrate_other_canton
+    title: Célébrer le mariage dans le canton choisi
+    phase: before_wedding
+    applies_if:
+      "==": [{ var: wedding_canton }, other_canton]
+    after: [close_ppm, authorise_other_canton, residence_permit_for_marriage]
+    deadline:
+      relative_to: wedding_date
+      days: 0
+    office: chosen_canton_etat_civil
+    how: in_person
+    documents:
+      - L'autorisation de célébrer le mariage remise à la clôture de la procédure préparatoire
+      - Une pièce d'identité ou un passeport valide pour chaque fiancé-e et pour les deux témoins (un permis de séjour ne suffit pas)
+    subtasks:
+      - La célébration a lieu dans la salle des mariages du canton choisi, avec l'accord de l'Office de l'état civil de l'arrondissement concerné
+      - Prévoir deux témoins majeurs et capables de discernement
+      - Faire appel à un interprète de votre choix et à votre charge si vous ne comprenez pas la langue de l'office
+      - Signer l'union à l'issue de la cérémonie et recevoir l'acte de mariage
+    sources: [vd-mariage-informations-complementaires, chch-mariage]
+
   # ---- Après le mariage -----------------------------------------------------
   - id: notify_after_marriage
     title: Annoncer votre nouvel état civil
     phase: after_wedding
     applies_if: true
-    after: [celebrate_wedding]
+    after: [celebrate_in_vaud, celebrate_other_canton]
     # No snapshot gives a deadline for these announcements.
     office: employers_and_insurers
     how: either
@@ -190,7 +225,7 @@ steps:
     phase: after_wedding
     applies_if:
       "==": [{ var: common_surname }, true]
-    after: [celebrate_wedding]
+    after: [celebrate_in_vaud, celebrate_other_canton]
     office: document_issuers
     how: either
     documents:
@@ -208,6 +243,8 @@ offices:
     url: https://www.vd.ch/population/etat-civil/mariage
     address: Avenue de Sévelin 46, 1014 Lausanne
     phone: "+41 21 557 07 07"
+  chosen_canton_etat_civil:
+    name: Office de l'état civil du lieu choisi pour la célébration
   vd_spop_etrangers:
     name: Service de la population, division étrangers
     url: https://www.vd.ch/themes/population/population-etrangere/entree-et-sejour/etats-tiers/sejour-en-vue-de-mariage-ou-de-partenariat

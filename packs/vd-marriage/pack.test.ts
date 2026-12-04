@@ -27,7 +27,7 @@ const noemie: ConfirmedFact[] = [
   fact("wedding_date", "2027-06-12"),
   fact("wedding_canton", "vaud"),
   fact("both_swiss", false),
-  fact("fiance_abroad", false),
+  fact("fiance_abroad_non_eu", false),
   fact("common_surname", true),
 ];
 
@@ -43,9 +43,9 @@ describe("packs/vd-marriage/pack.yaml", () => {
     );
   });
 
-  it("is the smaller second pack: 6 to 9 steps, each backed by a source", () => {
+  it("is the smaller second pack: 6 to 10 steps, each backed by a source", () => {
     expect(pack.steps.length).toBeGreaterThanOrEqual(6);
-    expect(pack.steps.length).toBeLessThanOrEqual(9);
+    expect(pack.steps.length).toBeLessThanOrEqual(10);
     for (const step of pack.steps) {
       expect(step.sources.length, step.id).toBeGreaterThan(0);
     }
@@ -71,7 +71,8 @@ describe("packs/vd-marriage for Noémie and Samir", () => {
       authorise_other_canton: "excluded", // celebrated in Vaud
       close_ppm: "included",
       residence_permit_for_marriage: "excluded", // Samir already lives here
-      celebrate_wedding: "included",
+      celebrate_in_vaud: "included",
+      celebrate_other_canton: "excluded",
       notify_after_marriage: "included",
       update_documents: "included", // they take a common surname
     });
@@ -80,7 +81,7 @@ describe("packs/vd-marriage for Noémie and Samir", () => {
   it("dates the ceremony and gives the closure no due date", () => {
     const plan = layout(pack, evaluate(pack, noemie), noemie);
 
-    expect(plan.nodes.find((n) => n.stepId === "celebrate_wedding")?.due).toBe(
+    expect(plan.nodes.find((n) => n.stepId === "celebrate_in_vaud")?.due).toBe(
       "2027-06-12",
     );
     // The sources bound the closure from below ("la célébration au plus tard
@@ -107,9 +108,9 @@ describe("packs/vd-marriage for Noémie and Samir", () => {
 
     expect(order.indexOf("open_ppm")).toBeLessThan(order.indexOf("close_ppm"));
     expect(order.indexOf("close_ppm")).toBeLessThan(
-      order.indexOf("celebrate_wedding"),
+      order.indexOf("celebrate_in_vaud"),
     );
-    expect(order.indexOf("celebrate_wedding")).toBeLessThan(
+    expect(order.indexOf("celebrate_in_vaud")).toBeLessThan(
       order.indexOf("update_documents"),
     );
   });
@@ -119,7 +120,7 @@ describe("packs/vd-marriage for Noémie and Samir", () => {
       fact("wedding_date", "2027-09-04"),
       fact("wedding_canton", "other_canton"),
       fact("both_swiss", true),
-      fact("fiance_abroad", true),
+      fact("fiance_abroad_non_eu", true),
       fact("common_surname", false),
     ];
     const plan = layout(pack, evaluate(pack, jonas), jonas);
@@ -128,7 +129,7 @@ describe("packs/vd-marriage for Noémie and Samir", () => {
     // A fiancé-e abroad has to be allowed into the country first, so the two
     // must not sit side by side on the board.
     expect(order.indexOf("residence_permit_for_marriage")).toBeLessThan(
-      order.indexOf("celebrate_wedding"),
+      order.indexOf("celebrate_other_canton"),
     );
   });
 
@@ -160,11 +161,96 @@ describe("packs/vd-marriage with facts still missing", () => {
 
     expect(asked.map((q) => q.factId)).toEqual([
       "both_swiss",
-      "fiance_abroad",
+      "fiance_abroad_non_eu",
       "common_surname",
     ]);
     for (const question of asked) {
       expect(question.why, question.factId).toBeTruthy();
     }
+  });
+});
+
+describe("packs/vd-marriage: where the wedding is celebrated", () => {
+  const inVaud = [
+    fact("wedding_date", "2027-06-12"),
+    fact("wedding_canton", "vaud"),
+    fact("both_swiss", true),
+    fact("fiance_abroad_non_eu", false),
+    fact("common_surname", false),
+  ];
+  const elsewhere = [
+    ...inVaud.filter((f) => f.id !== "wedding_canton"),
+    fact("wedding_canton", "other_canton"),
+  ];
+
+  const officeOf = (facts: readonly ConfirmedFact[]) => {
+    const plan = layout(pack, evaluate(pack, facts), facts);
+    const node = plan.nodes.find((n) => n.stepId.startsWith("celebrate_"));
+    return pack.steps.find((s) => s.id === node?.stepId)?.office;
+  };
+
+  // A card that sends someone marrying in Geneva to Avenue de Sévelin is a
+  // confident wrong answer, which is worse than no answer at all.
+  it("names the office of the canton the couple chose, not always Vaud", () => {
+    expect(officeOf(inVaud)).toBe("vd_etat_civil");
+    expect(officeOf(elsewhere)).toBe("chosen_canton_etat_civil");
+  });
+
+  it("celebrates exactly once, whichever canton it is", () => {
+    for (const facts of [inVaud, elsewhere]) {
+      const included = evaluate(pack, facts).decisions.filter(
+        (d) => d.stepId.startsWith("celebrate_") && d.status === "included",
+      );
+      expect(included).toHaveLength(1);
+    }
+  });
+
+  it("asks for the authorisation only outside Vaud", () => {
+    const statusOf = (facts: readonly ConfirmedFact[]) =>
+      evaluate(pack, facts).decisions.find(
+        (d) => d.stepId === "authorise_other_canton",
+      )?.status;
+
+    expect(statusOf(inVaud)).toBe("excluded");
+    expect(statusOf(elsewhere)).toBe("included");
+  });
+
+  // Non-negotiable 8: the sources describe a wedding abroad only in outline,
+  // so the pack must not offer it rather than guess a sequence.
+  it("offers only Swiss weddings, because nothing else is sourced", () => {
+    const canton = pack.facts.find((f) => f.id === "wedding_canton");
+
+    expect(canton?.options).toEqual(["vaud", "other_canton"]);
+  });
+});
+
+describe("packs/vd-marriage: who needs a residence permit", () => {
+  const base = [
+    fact("wedding_date", "2027-06-12"),
+    fact("wedding_canton", "vaud"),
+    fact("both_swiss", false),
+    fact("common_surname", false),
+  ];
+  const permitStatus = (facts: readonly ConfirmedFact[]) =>
+    evaluate(pack, facts).decisions.find(
+      (d) => d.stepId === "residence_permit_for_marriage",
+    )?.status;
+
+  // The only snapshot on this is filed under "types de séjour Etats tiers",
+  // so its six-document list must not reach an EU/AELE fiancé-e.
+  it("asks it of a third-country fiancé-e only", () => {
+    expect(permitStatus([...base, fact("fiance_abroad_non_eu", true)])).toBe(
+      "included",
+    );
+    expect(permitStatus([...base, fact("fiance_abroad_non_eu", false)])).toBe(
+      "excluded",
+    );
+  });
+
+  it("says so in the question, so the user can answer it correctly", () => {
+    const question = pack.facts.find((f) => f.id === "fiance_abroad_non_eu");
+
+    expect(question?.question).toMatch(/hors UE\/AELE/);
+    expect(question?.why).toMatch(/hors UE\/AELE/);
   });
 });
