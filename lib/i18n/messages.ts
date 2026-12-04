@@ -91,6 +91,34 @@ export const messages = {
   steps: {
     regionLabel: "Your steps",
   },
+  plan: {
+    title: "Your move to {to}",
+    titleFallback: "Your steps",
+    subtitle: "In order, from first to last. Tap a step to see what to do.",
+    progress: "{done} of {total} done",
+    progressLabel: "Steps done",
+    stepsLabel: "Steps, in order",
+    stepNumber: "Step {n}",
+    stepDone: "Step {n}, done",
+    building:
+      "More steps are on their way. Answer the question on the left and I'll add them here.",
+    movingDay: "Moving day",
+    movingDayDetail: "{date} · Welcome to {to}!",
+    movingDayDetailFallback: "{date}",
+    /** Phase date range, e.g. "Feb – Mar". */
+    range: "{from} – {to}",
+    due: "by {date}",
+    fee: "CHF {chf}",
+    done: "Done",
+    nextUp: "Next up",
+    nextUpIn: "Next up · {when}",
+    overdue: "Overdue · due {date}",
+    inDays: "in {n} days",
+    inOneDay: "tomorrow",
+    today: "today",
+    inWeeks: "in {n} weeks",
+    notNeeded: "Not needed for you ({n})",
+  },
 } as const;
 
 export type Messages = typeof messages;

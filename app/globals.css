@@ -42,6 +42,15 @@
   --color-citizenship: var(--citizenship);
   --color-citizenship-soft: var(--citizenship-soft);
   --color-citizenship-foreground: var(--citizenship-foreground);
+  --color-arrive: var(--arrive);
+  --color-arrive-soft: var(--arrive-soft);
+  --color-arrive-foreground: var(--arrive-foreground);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-pill: var(--pill);
+  --color-card-done: var(--card-done);
+  --color-rail: var(--rail);
+  --color-link: var(--link);
 
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
@@ -53,6 +62,7 @@
   --radius-bubble: 1.375rem; /* 22px chat bubble */
   --radius-choice: 1.75rem; /* 28px big choice card */
   --radius-panel: 1.25rem; /* 20px "What I know about you" card */
+  --radius-tile: 1rem; /* 16px step icon tile */
 
   --shadow-card: 0 4px 8px rgb(22 27 36 / 0.07);
 
@@ -106,6 +116,18 @@
   --citizenship: #d52b1e;
   --citizenship-soft: #fdecea;
   --citizenship-foreground: #c8281c; /* Figma #d52b1e is 4.4:1 */
+
+  /* Plan board (Figma v2, 03 Your plan). Phases take the procedure accent,
+     then blue, then green. */
+  --arrive: #2f6fdb;
+  --arrive-soft: #eaf1ff;
+  --arrive-foreground: #2559c2; /* Figma #2f6fdb is 4.2:1 on its soft tile */
+  --success: #12794a; /* done, "later" phase; 4.9:1 on its soft background */
+  --success-soft: #e7f6ed;
+  --pill: #f3f1ed; /* date and fee pills */
+  --card-done: #fbfaf8;
+  --rail: #cfcbc4; /* outline of open step numbers (decorative) */
+  --link: #1d4e9c;
 }
 
 @layer base {
