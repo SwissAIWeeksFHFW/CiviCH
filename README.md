@@ -36,6 +36,12 @@ Every variable is documented in [`.env.example`](.env.example) and validated by 
 
 **CI:** all default jobs run with `CIVICH_MOCK=1` and no key. The manual live job (Actions → CI → Run workflow, tick "live") reads the key from the repository secret `APERTUS_KEY`, mapped to `APERTUS_API_KEY`, and the base URL and model from the repository variables `APERTUS_BASE_URL` and `APERTUS_MODEL`.
 
+**Preview:** every push to `main` publishes a static demo (mock mode, fixture data) to GitHub Pages at <https://swissaiweeksfhfw.github.io/CiviCH/> (workflow `.github/workflows/pages.yml`). Pages only serves static files, so `/api` routes are not part of it. To build the same thing locally:
+
+```bash
+CIVICH_MOCK=1 CIVICH_PAGES_BASE_PATH=/CiviCH pnpm build   # writes out/
+```
+
 For end-to-end tests, download the browser once:
 
 ```bash
