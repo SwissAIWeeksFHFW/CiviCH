@@ -1,5 +1,5 @@
 // Co-authored-by: Claude Code <noreply@anthropic.com>
-// Fixture stand-in for /api/intake (#53): whatever the user writes, the demo
+// Demo mode, used when /api/intake fails: whatever the user wrote, the demo
 // answers as if Giulia (fixtures/giulia-plan.json) had described her move.
 import { z } from "zod";
 import giuliaPlan from "@/fixtures/giulia-plan.json";

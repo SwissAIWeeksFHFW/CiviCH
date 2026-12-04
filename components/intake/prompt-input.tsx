@@ -14,6 +14,8 @@ type PromptInputProps = {
   onSubmit: (text: string) => void;
   /** Max characters; input is size-limited (AGENTS.md security). */
   maxLength?: number;
+  /** Waiting for an answer: typing ahead is fine, sending is not. */
+  busy?: boolean;
 };
 
 export function PromptInput({
@@ -21,6 +23,7 @@ export function PromptInput({
   placeholder,
   onSubmit,
   maxLength = 1000,
+  busy = false,
 }: PromptInputProps) {
   const id = useId();
   const [text, setText] = useState("");
@@ -31,7 +34,7 @@ export function PromptInput({
       className="flex w-full items-center gap-3 rounded-full border-[1.5px] border-border bg-card py-2 pr-2 pl-6 focus-within:border-foreground"
       onSubmit={(e) => {
         e.preventDefault();
-        if (!trimmed) return;
+        if (!trimmed || busy) return;
         onSubmit(trimmed);
         setText("");
       }}
@@ -51,7 +54,7 @@ export function PromptInput({
       <button
         type="submit"
         aria-label={messages.home.send}
-        disabled={!trimmed}
+        disabled={!trimmed || busy}
         className="flex size-12 shrink-0 items-center justify-center rounded-full bg-primary focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
       >
         <Image src={sendIcon} alt="" width={20} height={20} unoptimized />

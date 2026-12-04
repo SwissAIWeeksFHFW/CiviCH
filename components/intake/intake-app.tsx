@@ -1,8 +1,9 @@
 // Co-authored-by: Claude Code <noreply@anthropic.com>
 // Top-level intake flow: home (full width) → conversation + steps (50/50
-// split, Figma v2 36:151). The conversation runs on fixture data
-// (demo-script.ts) until /api/intake is wired (#53); once it is done, the
-// steps panel shows Giulia's plan from fixtures until /api/plan is wired (#69).
+// split, Figma v2 36:151). The conversation talks to /api/intake; when that
+// fails the user can switch to the fixture demo (demo-script.ts). Once it is
+// done, the steps panel shows Giulia's plan from fixtures until /api/plan is
+// wired (#69).
 "use client";
 
 import { useEffect, useReducer, useRef } from "react";
@@ -20,10 +21,11 @@ import { localToday } from "@/components/plan/plan-format";
 import { messages } from "@/lib/i18n/messages";
 import { AnswerPills, AnswerWidget } from "./answer-widgets";
 import { AssistantMessage, UserBubble } from "./chat-messages";
-import { demoScript, questions } from "./demo-script";
+import { demoScript } from "./demo-script";
 import { factChips } from "./fact-chips";
 import { FactsCard } from "./facts-card";
 import { HomeScreen, type IntakeStart } from "./home-screen";
+import { postIntake } from "./intake-api";
 import { initialIntakeState, intakeReducer, pendingAsk } from "./intake-flow";
 import { PromptInput } from "./prompt-input";
 
@@ -48,17 +50,33 @@ export function IntakeApp() {
     });
   }, [state.entries.length]);
 
+  // Send the request the reducer asks for. A newer request or a reset
+  // aborts this one, and the reducer ignores answers to stale ids.
+  const { request } = state;
+  useEffect(() => {
+    if (!request) return;
+    const controller = new AbortController();
+    postIntake(request.body, controller.signal).then(
+      (result) =>
+        dispatch(
+          result.ok
+            ? { type: "response", id: request.id, response: result.response }
+            : { type: "failed", id: request.id, code: result.code },
+        ),
+      () => {
+        // Aborted: the request is no longer wanted.
+      },
+    );
+    return () => controller.abort();
+  }, [request]);
+
   if (state.phase === "home") {
     return (
       <>
         <SiteHeader />
         <HomeScreen
           onStart={(start) =>
-            dispatch({
-              type: "start",
-              text: firstMessage(start),
-              script: demoScript,
-            })
+            dispatch({ type: "startLive", text: firstMessage(start) })
           }
         />
         <SiteFooter />
@@ -89,7 +107,9 @@ export function IntakeApp() {
                     text={entry.text}
                     continued={state.entries[i - 1]?.role === "assistant"}
                   >
-                    {entry === open && entry.ask?.kind === "restatement" ? (
+                    {entry === open &&
+                    (entry.ask?.kind === "restatement" ||
+                      entry.ask?.kind === "understood") ? (
                       <AnswerPills
                         label={entry.text}
                         options={[
@@ -119,11 +139,37 @@ export function IntakeApp() {
                         }
                       />
                     ) : null}
+                    {state.phase === "failed" &&
+                    i === state.entries.length - 1 ? (
+                      <AnswerPills
+                        label={entry.text}
+                        options={[
+                          {
+                            key: "retry",
+                            label: messages.chat.tryAgain,
+                            onSelect: () => dispatch({ type: "retry" }),
+                          },
+                          {
+                            key: "demo",
+                            label: messages.chat.useDemo,
+                            onSelect: () =>
+                              dispatch({ type: "useDemo", script: demoScript }),
+                          },
+                        ]}
+                      />
+                    ) : null}
                   </AssistantMessage>
                 ),
               )}
             </ol>
-            <FactsCard chips={factChips(state.facts, questions)} />
+            {/* Always mounted, so screen readers announce the text when it appears. */}
+            <p
+              role="status"
+              className="text-chat text-muted-foreground empty:hidden"
+            >
+              {state.phase === "thinking" ? messages.chat.thinking : null}
+            </p>
+            <FactsCard chips={factChips(state.facts, state.seen)} />
             <div ref={threadEnd} />
           </div>
           <div className="px-6 md:px-12">
@@ -131,6 +177,7 @@ export function IntakeApp() {
               label={messages.chat.inputLabel}
               placeholder={messages.chat.placeholder}
               onSubmit={(text) => dispatch({ type: "say", text })}
+              busy={state.phase === "thinking"}
             />
           </div>
         </section>
@@ -138,7 +185,9 @@ export function IntakeApp() {
           aria-label={messages.steps.regionLabel}
           className="overflow-y-auto bg-background px-6 pt-10 pb-14 md:px-12"
         >
-          {state.phase === "done" ? (
+          {/* No board when the procedure has no pack (packId stays unset). */}
+          {state.phase === "done" &&
+          (state.mode === "demo" || state.packId !== undefined) ? (
             <PlanBoard
               layout={giuliaPlan.layout}
               cards={giuliaPlan.cards}

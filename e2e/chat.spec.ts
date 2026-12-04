@@ -1,11 +1,16 @@
 // Co-authored-by: Claude Code <noreply@anthropic.com>
-// The intake conversation on fixture data (Giulia), until #53 wires the API.
+// The intake conversation. E2E runs in mock mode, where /api/intake has no
+// recording for these inputs and answers 503: the chat says so and offers
+// the demo, which runs on fixture data (Giulia).
 import { expect, test, type Page } from "@playwright/test";
 
 async function startMoving(page: Page) {
   await page.goto("/");
   await page.getByRole("button", { name: /I'm moving/ }).click();
-  return page.getByRole("region", { name: "Conversation" });
+  const chat = page.getByRole("region", { name: "Conversation" });
+  await expect(chat.getByText(/can't reach Apertus/)).toBeVisible();
+  await chat.getByRole("button", { name: "Try the demo" }).click();
+  return chat;
 }
 
 test("restatement, questions and the facts card", async ({ page }) => {
@@ -70,4 +75,17 @@ test("the conversation works with the keyboard only", async ({ page }) => {
   await no.focus();
   await page.keyboard.press("Space");
   await expect(chat.getByRole("button", { name: "B permit" })).toBeVisible();
+});
+
+test("when Apertus can't be reached, Try again asks once more", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /I'm moving/ }).click();
+  const chat = page.getByRole("region", { name: "Conversation" });
+  await chat.getByRole("button", { name: "Try again" }).click();
+  await expect(chat.getByText(/can't reach Apertus/)).toHaveCount(2);
+  await expect(chat.getByRole("button", { name: "Try the demo" })).toHaveCount(
+    1,
+  );
 });

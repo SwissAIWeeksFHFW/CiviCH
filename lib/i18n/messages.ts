@@ -61,6 +61,23 @@ export const messages = {
     demoNoUpdate:
       "Thanks. In this demo I can't update facts from your words yet, so here is what I understood again.",
     done: "That's all I need for now. Your steps will appear on the right.",
+    thinking: "Thinking…",
+    clarify:
+      "I'm not sure which procedure you mean. Could you tell me a bit more?",
+    noPack:
+      "I don't have checked rules for this procedure yet, so I can't build your steps. For now I can only help with moving within Vaud.",
+    understood: "I understood: {answer}. Is that right?",
+    couldNotRead:
+      "Sorry, I couldn't read an answer to my question from that. Could you try again, or use the options below?",
+    answerAgain: "No problem. Let's try that question again.",
+    unavailable:
+      "I can't reach Apertus right now. You can try again, or try the demo with a sample move.",
+    somethingWrong:
+      "Something went wrong on my side. You can try again, or try the demo with a sample move.",
+    tryAgain: "Try again",
+    useDemo: "Try the demo",
+    demoStarted:
+      "This is the demo: I'll answer as if you were Giulia, who is moving from Morges to Lausanne.",
   },
   answers: {
     yes: "Yes",
@@ -83,7 +100,7 @@ export const messages = {
     },
     booleanFallback: "{fact}: {answer}",
   },
-  /** Fixture text standing in for Apertus until /api/intake is wired (#53). */
+  /** Fixture text for demo mode, used when Apertus can't be reached. */
   demo: {
     restatement:
       "So you're moving from Morges to Lausanne on 1 March 2027, with your car and your dog. Did I get that right?",

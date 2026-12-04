@@ -6,6 +6,8 @@ async function finishIntake(page: Page) {
   await page.goto("/");
   await page.getByRole("button", { name: /I'm moving/ }).click();
   const chat = page.getByRole("region", { name: "Conversation" });
+  // Mock mode has no recording for this text, so go through the demo.
+  await chat.getByRole("button", { name: "Try the demo" }).click();
   await chat.getByRole("button", { name: "Yes" }).click();
   await chat.getByRole("button", { name: "No", exact: true }).click();
   await chat.getByRole("button", { name: "B permit" }).click();
