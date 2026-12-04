@@ -328,7 +328,7 @@
             "source_id": "post-reexpedition",
             "quote": "Dans l’idéal, transmettez-nous votre demande au plus tard quatre jours ouvrables avant votre déménagement.",
             "fetched": "2026-12-04",
-            "sha256": "00698f59455ee4d780dc8de3158d21de9eec6f4b04361f0e993ae7a7cc8212bd"
+            "sha256": "fc70fafc166826de9ce15cc770696561326394951e0d59b4dce9447c2cf2360b"
           }
         ],
         "conclusion": "Everyone who moves can have their mail forwarded. Swiss Post asks for the order four working days before the move, so send it by 23 February.",
@@ -358,7 +358,7 @@
             "source_id": "chch-checklist-demenagement",
             "quote": "Informez de votre changement d’adresse : votre banque, votre travail, votre caisse de compensation, votre cabinet médical, votre dentiste, votre caisse-maladie, vos assurances, les journaux que vous recevez, les associations dont vous êtes membre, etc.",
             "fetched": "2026-12-04",
-            "sha256": "31da47da8950e5aee1a91aaee9c1542541c8b51d25bfd9127150905c4bde6382"
+            "sha256": "f65655883ef9f8a6bcb2ecedb8578147dc67fc5cc52885866612ca494f5d0803"
           }
         ],
         "conclusion": "Your health insurer is on the official list of people to tell about a new address.",
@@ -401,13 +401,13 @@
             "source_id": "chch-checklist-demenagement",
             "quote": "Annoncez votre départ à temps auprès de votre ancienne commune de domicile",
             "fetched": "2026-12-04",
-            "sha256": "31da47da8950e5aee1a91aaee9c1542541c8b51d25bfd9127150905c4bde6382"
+            "sha256": "f65655883ef9f8a6bcb2ecedb8578147dc67fc5cc52885866612ca494f5d0803"
           },
           {
             "source_id": "vd-edemenagement",
             "quote": "Permet l'annonce en ligne d'un changement d'adresse de résidence principale, mais pas pour une résidence secondaire, d'une commune vaudoise ayant adhéré au eDéménagement vers une autre commune vaudoise ou suisse.",
             "fetched": "2026-12-04",
-            "sha256": "ae2777d9023317fa0c99e34b1fd65859ac3a8d9f67b12fc5bddf4893f15cf7da"
+            "sha256": "035fb043fdbfb09c60ca448c75df3d67e876479c19d8f86d0c160ee413f35b81"
           }
         ],
         "conclusion": "You are moving from Morges to Lausanne, so you announce your departure to Morges. Within Vaud this can be done online.",
@@ -437,7 +437,7 @@
             "source_id": "lausanne-arrivee-ue-aele",
             "quote": "Vous devez annoncer votre arrivée dans les 14 jours suivant votre arrivée.",
             "fetched": "2026-12-04",
-            "sha256": "6b9e4463911b54793756a7e637e2434f0c583f4889bd47f3cd204074680c5767"
+            "sha256": "8c17e584a1af0307d9de956d836fc003c142a30d6e0ae381afe698a1bc666f52"
           }
         ],
         "conclusion": "You arrive in Lausanne on 1 March, so the 14-day limit ends on 15 March.",
@@ -480,7 +480,7 @@
             "source_id": "vd-edemenagement",
             "quote": "Les personnes de nationalité étrangère qui doivent renouveller leur permis de séjour dans les 3 mois, doivent se rendre au bureau du contrôle des habitants de la commune d'arrivée pour bénéficier d'un tarif combiné.",
             "fetched": "2026-12-04",
-            "sha256": "ae2777d9023317fa0c99e34b1fd65859ac3a8d9f67b12fc5bddf4893f15cf7da"
+            "sha256": "035fb043fdbfb09c60ca448c75df3d67e876479c19d8f86d0c160ee413f35b81"
           }
         ],
         "conclusion": "We don't know when your B permit expires. If it must be renewed within 3 months, you register at the counter instead of online.",
@@ -518,7 +518,7 @@
             "source_id": "vd-san-changement-adresse",
             "quote": "Nous attirons votre attention sur le fait que toute modification des données personnelles doit être annoncée à notre service dans un délai de 14 jours.",
             "fetched": "2026-12-04",
-            "sha256": "5f3f721e27a628bf757e7ff6883c6eca282e80174ed6f962dfbbd1e8f2575bc9"
+            "sha256": "39680faa90f3a981e0db0595b62741353f32f4e5f6a8e8d0f18f253b62314273"
           }
         ],
         "conclusion": "You have a car, so the SAN must have your new address within 14 days of the move.",
@@ -561,7 +561,7 @@
             "source_id": "lausanne-enregistrement-chiens",
             "quote": "Les chiens acquis ou reçus en cours d'année ainsi que les chiens séjournant plus de trois mois dans la commune doivent être annoncés oralement ou par écrit dans les 15 jours au bureau des impôts.",
             "fetched": "2026-12-04",
-            "sha256": "bd6e4a77dc0e7fcc9847ec65069b602ec4b34c33e188ae6cb706a079b7a59dbe"
+            "sha256": "ffdd3e43c978e0b138da9a413564f7210ce2b8214c2458a26c17a00b1627acc1"
           }
         ],
         "conclusion": "Your dog will live in Lausanne, so it must be announced to the tax office within 15 days.",
@@ -616,32 +616,32 @@
       {
         "id": "chch-checklist-demenagement",
         "fetched": "2026-12-04",
-        "sha256": "31da47da8950e5aee1a91aaee9c1542541c8b51d25bfd9127150905c4bde6382"
+        "sha256": "f65655883ef9f8a6bcb2ecedb8578147dc67fc5cc52885866612ca494f5d0803"
       },
       {
         "id": "lausanne-arrivee-ue-aele",
         "fetched": "2026-12-04",
-        "sha256": "6b9e4463911b54793756a7e637e2434f0c583f4889bd47f3cd204074680c5767"
+        "sha256": "8c17e584a1af0307d9de956d836fc003c142a30d6e0ae381afe698a1bc666f52"
       },
       {
         "id": "lausanne-enregistrement-chiens",
         "fetched": "2026-12-04",
-        "sha256": "bd6e4a77dc0e7fcc9847ec65069b602ec4b34c33e188ae6cb706a079b7a59dbe"
+        "sha256": "ffdd3e43c978e0b138da9a413564f7210ce2b8214c2458a26c17a00b1627acc1"
       },
       {
         "id": "post-reexpedition",
         "fetched": "2026-12-04",
-        "sha256": "00698f59455ee4d780dc8de3158d21de9eec6f4b04361f0e993ae7a7cc8212bd"
+        "sha256": "fc70fafc166826de9ce15cc770696561326394951e0d59b4dce9447c2cf2360b"
       },
       {
         "id": "vd-edemenagement",
         "fetched": "2026-12-04",
-        "sha256": "ae2777d9023317fa0c99e34b1fd65859ac3a8d9f67b12fc5bddf4893f15cf7da"
+        "sha256": "035fb043fdbfb09c60ca448c75df3d67e876479c19d8f86d0c160ee413f35b81"
       },
       {
         "id": "vd-san-changement-adresse",
         "fetched": "2026-12-04",
-        "sha256": "5f3f721e27a628bf757e7ff6883c6eca282e80174ed6f962dfbbd1e8f2575bc9"
+        "sha256": "39680faa90f3a981e0db0595b62741353f32f4e5f6a8e8d0f18f253b62314273"
       }
     ],
     "facts": [
@@ -698,13 +698,13 @@
     "outputs": {
       "structureHash": "eb107473374913247112b37b33f1588cca621526a8d5df8389e720d4b228f878",
       "cardHashes": {
-        "forward_mail": "ec191de48c2f7e75ef88081be9b3b91ec159eb3d54d3f495c83c2c8d72cd3ce5",
-        "health_insurer": "e0e40917b315ad9ab00f3a2e33bb1d0273419653fc42ccfc55dd833a759bcb48",
-        "deregister_morges": "b87abcf61eb2775f837e58a46fa91fe89e88e11304b79bc5d6b8e573b4fe7aa0",
-        "register_lausanne": "0db9b508526a3e3a243f0e0a87f12623978919ebbe2f663b1adf55f1af87c3eb",
-        "renew_permit": "152b39f2685e75b88b68537ddf53e69896e880a248cf3fc27a4d06e49c1a6120",
-        "update_vehicle": "69c3da5e1a197d564655b4e51d0498916a00316895fa962830a440a216df50cb",
-        "register_dog": "9e4338ea4b5b5da8cf69d2421b539d03662960a103d65deb220b9c0ab26e3cfb"
+        "forward_mail": "5cdcbf293882ff2bb456461c7e268a67a5f4f80bf48404537972b28f35e84fd1",
+        "health_insurer": "090b0acfc5fad256e419257cbf51e38626676ab780bf378959c017c3c74931a8",
+        "deregister_morges": "b2a01465ed333660ffc70cab28f0331b710428e5b075f6514879ddb596507f2d",
+        "register_lausanne": "a03159164c6c7bb894508aeff95a0b2a7770b637d59418c0fe8cdfb037176d39",
+        "renew_permit": "6ef725bdc034b5364c68aa591d13ca73d01ed5d524425f4f237b4152b143fff2",
+        "update_vehicle": "76122f3fc0d08b1067ed5f80e7141ca0daa8c64f6977083c80a363c5eee58bc1",
+        "register_dog": "b2bc448ceeb206e66b756dd8e66ae91c389cc0cba0af937635bc06977852a280"
       },
       "cachedCards": []
     }
