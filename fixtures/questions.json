@@ -1,0 +1,50 @@
+[
+  {
+    "factId": "has_children",
+    "type": "boolean",
+    "text": "Will any children move with you?",
+    "why": "Children who go to school have extra steps with their school."
+  },
+  {
+    "factId": "permit",
+    "type": "choice",
+    "text": "Which residence permit do you have?",
+    "why": "Some permits need extra steps when you move, such as a renewal at the counter.",
+    "options": [
+      {
+        "value": "none",
+        "label": "None, I'm Swiss"
+      },
+      {
+        "value": "B",
+        "label": "B permit"
+      },
+      {
+        "value": "C",
+        "label": "C permit"
+      },
+      {
+        "value": "L",
+        "label": "L permit"
+      }
+    ]
+  },
+  {
+    "factId": "move_date",
+    "type": "date",
+    "text": "When do you move in?",
+    "why": "Deadlines such as registering within 14 days count from this date."
+  },
+  {
+    "factId": "to_municipality",
+    "type": "municipality",
+    "text": "Which commune in Vaud are you moving to?",
+    "why": "You register with the Contrôle des habitants of your new commune."
+  },
+  {
+    "factId": "nationality",
+    "type": "text",
+    "text": "What is your nationality?",
+    "why": "Lausanne has different registration pages for Swiss, EU/EFTA and other nationals."
+  }
+]
