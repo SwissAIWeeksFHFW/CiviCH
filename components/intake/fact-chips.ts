@@ -1,0 +1,83 @@
+// Co-authored-by: Claude Code <noreply@anthropic.com>
+// Confirmed facts → chips for the "What I know about you" card (Figma v2
+// 38:615). Labels come from the catalogue and the questions' option labels,
+// never from model output.
+import type { Fact, Question } from "@/lib/schemas";
+import { format } from "@/lib/i18n/format";
+import { locale, messages } from "@/lib/i18n/messages";
+import { formatDate, parseIsoDate } from "./answer-value";
+
+export type FactChip = {
+  /** Fact ids this chip shows (the route chip combines two). */
+  key: string;
+  label: string;
+  fromDocument: boolean;
+};
+
+const ROUTE_KEY = "from_municipality+to_municipality";
+
+const booleanLabels: Record<string, { yes: string; no: string }> =
+  messages.facts.boolean;
+
+function regionName(code: string): string {
+  if (!/^[A-Z]{2}$/.test(code)) return code;
+  return new Intl.DisplayNames([locale], { type: "region" }).of(code) ?? code;
+}
+
+function chipLabel(fact: Fact, questions: readonly Question[]): string | null {
+  const { id, value } = fact;
+  if (value === null) return null;
+  if (typeof value === "boolean") {
+    const labels = booleanLabels[id];
+    if (labels) return value ? labels.yes : labels.no;
+    return format(messages.facts.booleanFallback, {
+      fact: questions.find((q) => q.factId === id)?.text ?? id,
+      answer: value ? messages.answers.yes : messages.answers.no,
+    });
+  }
+  if (Array.isArray(value)) return value.join(", ");
+  if (typeof value === "number") return String(value);
+  const option = questions
+    .find((q) => q.factId === id)
+    ?.options?.find((o) => o.value === value);
+  if (option) return option.label;
+  if (parseIsoDate(value)) return formatDate(value);
+  if (id === "nationality") return regionName(value);
+  return value;
+}
+
+/** Only confirmed facts are shown; the route is one "From → To" chip. */
+export function factChips(
+  facts: readonly Fact[],
+  questions: readonly Question[] = [],
+): FactChip[] {
+  const confirmed = facts.filter((f) => f.confirmed);
+  const from = confirmed.find((f) => f.id === "from_municipality");
+  const to = confirmed.find((f) => f.id === "to_municipality");
+  const chips: FactChip[] = [];
+
+  for (const fact of confirmed) {
+    if (from && to && (fact === from || fact === to)) {
+      // Show the route once, where the first of the two facts sits.
+      if (chips.some((c) => c.key === ROUTE_KEY)) continue;
+      chips.push({
+        key: ROUTE_KEY,
+        label: format(messages.facts.route, {
+          from: String(from.value),
+          to: String(to.value),
+        }),
+        fromDocument: from.source === "document" || to.source === "document",
+      });
+      continue;
+    }
+    const label = chipLabel(fact, questions);
+    if (label) {
+      chips.push({
+        key: fact.id,
+        label,
+        fromDocument: fact.source === "document",
+      });
+    }
+  }
+  return chips;
+}

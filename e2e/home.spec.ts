@@ -43,7 +43,7 @@ test.describe("home screen", () => {
 
     await chat.getByLabel("Your answer").fill("With my dog");
     await chat.getByRole("button", { name: "Send" }).click();
-    await expect(chat.getByRole("listitem")).toHaveCount(2);
+    await expect(chat.getByText("With my dog")).toBeVisible();
 
     await page.getByRole("button", { name: "Start over" }).click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(

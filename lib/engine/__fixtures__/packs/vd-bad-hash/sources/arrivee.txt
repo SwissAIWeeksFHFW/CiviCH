@@ -1,0 +1,3 @@
+Arrivee dans une nouvelle commune
+
+This snapshot was edited after the pack declared its hash.
