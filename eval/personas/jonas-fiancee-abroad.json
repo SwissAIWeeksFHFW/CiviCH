@@ -1,0 +1,50 @@
+{
+  "id": "jonas-fiancee-abroad",
+  "title": "Jonas, Swiss, prepares his marriage in Vaud but celebrates it in Geneva, with a fiancée arriving from outside the EU/EFTA",
+  "pack": "vd-marriage",
+  "covers": "Marriage prepared in Vaud and celebrated elsewhere: the authorisation, the chosen canton's own état civil, and the residence permit a third-country fiancée needs.",
+  "facts": [
+    {
+      "id": "wedding_date",
+      "value": "2027-09-04",
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "wedding_canton",
+      "value": "other_canton",
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "both_swiss",
+      "value": true,
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "fiance_abroad_non_eu",
+      "value": true,
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "common_surname",
+      "value": false,
+      "source": "user",
+      "confirmed": true
+    }
+  ],
+  "expected": {
+    "included": [
+      "open_ppm",
+      "authorise_other_canton",
+      "close_ppm",
+      "residence_permit_for_marriage",
+      "celebrate_other_canton",
+      "notify_after_marriage"
+    ],
+    "excluded": ["pre_reserve_date", "celebrate_in_vaud", "update_documents"],
+    "undecidable": []
+  }
+}

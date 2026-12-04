@@ -1,0 +1,81 @@
+{
+  "id": "karim-dog-outside-lausanne",
+  "title": "Karim, Tunisian with a C permit, moves Pully → Morges with a dog, a car and a child",
+  "pack": "vd-moving",
+  "covers": "A dog moving to a commune other than Lausanne: it is de-registered, but the pack has no registration step for the new commune.",
+  "facts": [
+    {
+      "id": "from_municipality",
+      "value": "Pully",
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "to_municipality",
+      "value": "Morges",
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "move_date",
+      "value": "2027-07-01",
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "nationality",
+      "value": "tunisienne",
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "permit",
+      "value": "C",
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "permit_expires_soon",
+      "value": false,
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "has_car",
+      "value": true,
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "has_dog",
+      "value": true,
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "has_children",
+      "value": true,
+      "source": "user",
+      "confirmed": true
+    }
+  ],
+  "expected": {
+    "included": [
+      "forward_mail",
+      "notify_utilities",
+      "deregister_other_commune",
+      "deregister_dog",
+      "register_other_commune",
+      "update_vehicle",
+      "health_insurer",
+      "enrol_school"
+    ],
+    "excluded": [
+      "deregister_morges",
+      "register_lausanne",
+      "renew_permit",
+      "register_dog"
+    ],
+    "undecidable": []
+  }
+}

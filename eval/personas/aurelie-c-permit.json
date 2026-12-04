@@ -1,0 +1,81 @@
+{
+  "id": "aurelie-c-permit",
+  "title": "Aurélie, Portuguese with a C permit, moves Nyon → Lausanne with nothing to declare",
+  "pack": "vd-moving",
+  "covers": "A C permit is never renewed at the counter, and the departure commune is not Morges.",
+  "facts": [
+    {
+      "id": "from_municipality",
+      "value": "Nyon",
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "to_municipality",
+      "value": "Lausanne",
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "move_date",
+      "value": "2027-04-01",
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "nationality",
+      "value": "portugaise",
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "permit",
+      "value": "C",
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "permit_expires_soon",
+      "value": false,
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "has_car",
+      "value": false,
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "has_dog",
+      "value": false,
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "has_children",
+      "value": false,
+      "source": "user",
+      "confirmed": true
+    }
+  ],
+  "expected": {
+    "included": [
+      "forward_mail",
+      "notify_utilities",
+      "deregister_other_commune",
+      "register_lausanne",
+      "health_insurer"
+    ],
+    "excluded": [
+      "deregister_morges",
+      "deregister_dog",
+      "register_other_commune",
+      "renew_permit",
+      "update_vehicle",
+      "register_dog",
+      "enrol_school"
+    ],
+    "undecidable": []
+  }
+}

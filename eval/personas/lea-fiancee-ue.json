@@ -1,0 +1,54 @@
+{
+  "id": "lea-fiancee-ue",
+  "title": "Léa marries her Portuguese fiancée in Fribourg; she arrives from the EU, so no residence permit step",
+  "pack": "vd-marriage",
+  "covers": "An EU/AELE fiancé-e entering Switzerland: the permit step must stay off the board, because its only source covers third countries. Pairs with jonas-fiancee-abroad, which differs on that fact alone.",
+  "facts": [
+    {
+      "id": "wedding_date",
+      "value": "2027-05-22",
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "wedding_canton",
+      "value": "other_canton",
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "both_swiss",
+      "value": false,
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "fiance_abroad_non_eu",
+      "value": false,
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "common_surname",
+      "value": true,
+      "source": "user",
+      "confirmed": true
+    }
+  ],
+  "expected": {
+    "included": [
+      "open_ppm",
+      "authorise_other_canton",
+      "close_ppm",
+      "celebrate_other_canton",
+      "notify_after_marriage",
+      "update_documents"
+    ],
+    "excluded": [
+      "pre_reserve_date",
+      "residence_permit_for_marriage",
+      "celebrate_in_vaud"
+    ],
+    "undecidable": []
+  }
+}
