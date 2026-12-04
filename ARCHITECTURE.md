@@ -66,8 +66,8 @@ flowchart LR
 | `lib/schemas/` | shared | Zod schemas, inferred types; the contract between all tracks | `FactSchema`, `PackSchema`, …, `PlanEventSchema` (section 4) |
 | `lib/profile-store.ts` | A | Client-only profile in IndexedDB | `getProfile(): Promise<Profile>`, `upsertFact(f: Fact)`, `removeFact(id)`, `setStepDone(id, done)`, `forgetMe()`, `subscribe(cb): Unsubscribe` (emits `profile-changed`) |
 | `lib/apertus/` | C | Model client, tool definitions, validation, mock/recorder, quote check | `callTool<T>(req: ToolCall<T>): Promise<ToolResult<T>>`, `verifyQuotes(claims: Claim[], snapshots: SnapshotMap): VerifiedClaims`, `providerInfo(): ProviderInfo` |
-| `lib/engine/` | D | Pack loading and the deterministic rules engine | `loadPack(id: string): Promise<LoadedPack>`, `nextQuestions(pack: Pack, facts: Fact[]): Question[]`, `evaluate(pack: Pack, facts: Fact[]): Evaluation`, `layout(pack: Pack, evaluation: Evaluation, facts: Fact[]): PlanLayout` |
-| `lib/run-record/` | C | Canonical JSON, hashes, manifest, bundle, replay | `canonicalJson(v: unknown): string`, `sha256(s: string): string`, `buildManifest(input: ManifestInput): RunManifest`, `toBundle(r: PlanResult): PlanBundle`, `replay(b: PlanBundle, deps: ReplayDeps): Promise<ReplayReport>` |
+| `lib/engine/` | D | Pack loading and the deterministic rules engine | `loadPack(id: string): Promise<LoadedPack>`, `nextQuestions(pack: Pack, facts: Fact[]): Question[]`, `evaluate(pack: Pack, facts: Fact[]): Evaluation`, `layout(pack: Pack, evaluation: Evaluation, facts: Fact[]): PlanLayout`, `layoutSteps(input: LayoutInput, facts: Fact[]): PlanLayout` |
+| `lib/run-record/` | C | Canonical JSON, hashes, manifest, bundle, replay | `canonicalJson(v: unknown): string`, `sha256(s: string): string`, `buildManifest(input: ManifestInput): RunManifest`, `toBundle(r: PlanResult, pack: LoadedPack \| null): PlanBundle` (embeds pack + snapshots), `replay(b: PlanBundle, deps: ReplayDeps): Promise<ReplayReport>` |
 | `app/api/*` | C | Route handlers (section 6) | HTTP only |
 | `packs/` | D | Procedure packs + source snapshots | Files (section 8) |
 | `eval/` | D | Personas, scorer, committed results | `pnpm eval` → `eval/run.ts` → `eval/results.md` |
@@ -139,6 +139,10 @@ type StepDecision = {
 };
 type Evaluation = { decisions: StepDecision[] };
 
+type LayoutInput = {            // what layout needs; built from a pack + evaluation, or from a DraftPlan
+  phases: { id: string; label: string }[]; anchor: string | null;
+  steps: (Pick<Step, "id" | "phase" | "after" | "deadline"> & { status: "included" | "undecidable" })[];
+};
 type PlanLayout = {
   phases: { id: string; label: string; stepIds: string[] }[];
   nodes: { stepId: string; phase: string; lane: number; row: number;
@@ -150,7 +154,8 @@ type PlanLayout = {
 type Justification = {
   step_id: string;
   facts_used: Fact[];
-  rule: { id: string; expr: string; result: boolean } | null;   // null in AI-drafted tier
+  rule: { id: string; expr: string; result: boolean | null } | null; // result null: undecidable; rule null: AI-drafted
+  missing?: string[];                                             // undecidable steps: fact ids to ask the office about
   reasoning_summary?: string;                                     // AI-drafted tier only
   evidence: { source_id: string; quote: string; fetched: string; sha256: string }[];
   conclusion: string;
@@ -162,12 +167,22 @@ type CardText = {
   summary: string; why: Justification;
   tips: { text: string; source_id: string; quote: string }[];
   flags: { droppedClaims: number };
+  mac: string;   // server HMAC over the card minus `mac` (section 5, "Re-planning")
+};
+
+type DraftPlan = {              // draft_plan output, AI-drafted tier only
+  phases: { id: string; label: string }[];
+  anchor: string | null;        // a confirmed date fact id, or null → no due dates
+  steps: Omit<Step, "applies_if">[];
+  reasoning_summary: string;
 };
 
 type PlanResult = {
   tier: "rule_checked" | "ai_drafted";
   pack: { id: string; version: string; sha256: string } | null;
-  evaluation: Evaluation | null; layout: PlanLayout;
+  evaluation: Evaluation | null;   // null in AI-drafted tier
+  draft: DraftPlan | null;         // null in rule-checked tier
+  layout: PlanLayout;
   cards: Record<string, CardText>; manifest: RunManifest;
 };
 
@@ -219,7 +234,7 @@ sequenceDiagram
   S->>E: loadPack → pack_loaded
   S->>E: evaluate → rules_evaluated
   S->>E: layout → layout_ready
-  loop each included step without a valid cached card
+  loop each included or undecidable step without a valid cached card
     S->>A: explain_steps (temp 0, full pack + snapshots)
     S->>S: verifyQuotes
     S-->>C: card_explained
@@ -234,19 +249,25 @@ sequenceDiagram
 | 3 | Fill in facts | `/api/intake`, `record_fact` | Widget answers become facts directly. Typed answers are mapped by Apertus to a typed fact, shown as a chip. Apertus only phrases questions; it never picks them |
 | 4 | Read documents *(optional per user)* | `/api/extract`, `extract_fields` | Image → fields with confidence from a fixed per-document-type field schema. Only fields the user ticks become facts (`source: "document"`) |
 | 5 | Decide steps | `evaluate(pack, facts)` | Each step's `applies_if` is evaluated with three-valued logic: true → included, false → excluded (reason in "Not needed for you"), missing fact that matters → undecidable (⚠ Unverified, "ask {office}"). The trace records the rule and the facts used |
-| 6 | Arrange | `layout(pack, evaluation, facts)` | Topological sort of `after` edges among non-excluded steps (ties broken by pack order) → each step in its phase column → `lane` = depth among same-phase predecessors, steps at the same depth stack as parallel rows → `deadline` relative to the anchor fact becomes an ISO date (null if the anchor is unknown). Cycles or an edge into an earlier phase are pack validation errors |
-| 7 | Write text | `/api/plan`, `explain_steps` | Included steps + confirmed facts + **entire pack and all snapshots** in context (no retrieval; fits in 262k tokens). Returns per step: summary, conclusion, tips, each with `source_id` + quote. The server merges the engine trace (facts, rule) with the model's evidence and conclusion into the `Justification` |
+| 6 | Arrange | `layout(pack, evaluation, facts)` → `layoutSteps` | `layout` builds a `LayoutInput` from the pack's phases and anchor plus the non-excluded steps, then calls `layoutSteps`: topological sort of `after` edges (ties broken by input order) → each step in its phase column → `lane` = depth among same-phase predecessors, steps at the same depth stack as parallel rows → `deadline` relative to the anchor fact becomes an ISO date (null if the anchor is unknown). **Phase rule:** a step's `after` predecessors must be in the same or an earlier phase; cycles or violations are pack validation errors |
+| 7 | Write text | `/api/plan`, `explain_steps` | Per included **or undecidable** step, the model gets the step's *explain input* (below) + the **entire pack and all snapshots** (no retrieval; fits in 262k tokens). Returns summary, conclusion, tips, each with `source_id` + quote. For undecidable steps the text explains what is missing and which office to ask (`Justification.missing`, `rule.result: null`), so the ⚠ Unverified drawer is never empty. The server merges the engine trace (facts, rule) with the model's evidence and conclusion into the `Justification` |
 | 7b | Quote check | `verifyQuotes` | Each quote must appear verbatim in the cited source's snapshot (after Unicode NFC and whitespace collapsing only; no case folding). Failing claims are dropped, `quotes_verified=false`, `droppedClaims` counted, card flagged |
 
 **Stream events** (in order): `facts_locked` → `pack_loaded` → `rules_evaluated` → `layout_ready` (card outlines with pack titles appear) → `card_explained` × n (cards fill in) → `run_record_ready`. `error` may appear at any point; layout events already sent stay valid if explanation fails.
 
 **Explain granularity.** One `explain_steps` call per step with bounded concurrency (default 3), so cards fill independently and cache per step. Batching several steps per call is allowed if latency requires it.
 
-**AI-drafted tier.** `/api/plan` with `packId: null` → `pack_loaded {tier: "ai_drafted"}` → one `draft_plan` call (facts + any official pages we have for the procedure) returning steps in the same card format → `layout()` runs on the drafted steps → `layout_ready` → `card_explained` × n (quote check still applies; `rule: null`, `reasoning_summary` set, "Confirm with: {office}") → `run_record_ready`. No `rules_evaluated`.
+**AI-drafted tier.** `/api/plan` with `packId: null` → `pack_loaded {tier: "ai_drafted"}` → one `draft_plan` call (facts + any official pages we have for the procedure) returning a `DraftPlan`: ordered phases, an anchor fact (or null) and steps with `phase`, `after` and optional `deadline` → the draft is validated (step ids unique, `after` references exist, phase rule, no cycles; failure → repair retry, then `model_output_invalid`) → `layoutSteps(draft as LayoutInput, facts)` with every step `included`; there is no pack and no `evaluate` → `layout_ready` → `explain_steps` per drafted step, with the draft's step as the step definition → `card_explained` × n (quote check still applies; `rule: null`, `reasoning_summary` set, "Confirm with: {office}") → `run_record_ready`. No `rules_evaluated`.
 
-**Re-planning and what-ifs.** Editing a fact re-runs stages 5–6 (milliseconds) and stage 7 only for steps whose inputs changed. The explanation cache lives in the browser (IndexedDB, keyed by `CardText.cacheKey`). The client sends its cached cards with `/api/plan`; the server recomputes each step's key, re-verifies the quotes, and re-emits matching cards as `card_explained {cached: true}`, so the server stays stateless and every run record is complete.
+**Re-planning and what-ifs.** Editing a fact re-runs stages 5–6 (milliseconds) and stage 7 only for steps whose explain input changed. The explanation cache lives in the browser (IndexedDB, keyed by `CardText.cacheKey`). The client sends its cached cards with `/api/plan`; for each one the server (1) checks `mac`, (2) recomputes the step's `cacheKey` from the current request, (3) re-verifies the quotes, and only then re-emits it as `card_explained {cached: true}`. Any failed check → the card is discarded and regenerated. The server stays stateless and every run record is complete.
 
-`cacheKey = sha256(canonicalJson({ stepId, packHash, factsUsed, promptHash, model }))` — the plan's "hash of the step + the facts it used", extended with pack, prompt and model so a cache hit can't be stale.
+**Explain input and cache key.** The model sees, per step, only: the step id, its decision (`status`, rule, `missing`), the **step's facts** (the facts its `applies_if` reads, plus the anchor fact for deadlines), and `locale`; the pack and snapshots are shared context, pinned by `packHash`. Other facts are not sent, so they can't influence the card. The key hashes exactly that input:
+
+`cacheKey = sha256(canonicalJson({ explainInput, packHash, promptHash, model, settings }))`
+
+So any change to what the model would see (a step fact, the decision, locale, pack, prompt, model or settings) changes the key, and a stale card can't come back.
+
+**Card integrity.** Every card the server emits carries `mac = HMAC-SHA256(CIVICH_CARD_KEY, canonicalJson(card without mac))`, with the key in server env only. Card text edited in IndexedDB fails the check and is regenerated, so `conclusion_by: "apertus"` stays true for every card in a run record. The manifest also lists which cards were reused (`outputs.cachedCards`). Rotating the key just invalidates client caches.
 
 The client compares the previous and new `PlanResult` with `diffPlans` → added / removed / changed steps (changed = different decision, phase, lane, due date or card text). The board highlights them and shows a "Plan updated" banner with undo (undo restores the previous facts).
 
@@ -269,16 +290,15 @@ All routes: `POST`, JSON body validated by Zod, Node runtime, no cookies, no ses
 | HTTP | `code` | Meaning |
 |---|---|---|
 | 400 | `invalid_request` | Body fails the Zod schema |
-| 404 | `unknown_pack` | Pack id or version not found |
+| 404 | `unknown_pack` | `/api/plan`: pack id not found |
 | 413 | `image_too_large` | Image over the size limit (after client resize it should be well under ~2 MB) |
-| 409 | `pack_mismatch` | Replay: bundle's pack hash differs from the repo's pack at that version |
 | 422 | `model_output_invalid` | Tool result still invalid after the repair retry |
 | 422 | `facts_unconfirmed` | `/api/plan` got a fact with `confirmed: false` |
 | 502 | `apertus_error` | Upstream returned an error |
 | 503 | `apertus_unavailable` | Upstream unreachable after retries; the UI offers demo mode |
 | 504 | `apertus_timeout` | Upstream timed out |
 
-Inside the `/api/plan` stream, errors arrive as an `error` event (the HTTP status is already 200).
+Inside the `/api/plan` stream, errors arrive as an `error` event (the HTTP status is already 200). Pack drift on replay is **not** an error: `/api/replay` returns 200 with a `ReplayReport` whose `pack.match` is false, listing the differing hashes (section 9).
 
 ## 7. Apertus integration
 
@@ -290,6 +310,7 @@ Inside the `/api/plan` stream, errors arrive as an `error` event (the HTTP statu
 | `APERTUS_API_KEY` | — | `.env.local` / team password manager; never committed |
 | `APERTUS_MODEL` | `swiss-ai/Apertus-v1.5-70B` | Recorded in every run record |
 | `CIVICH_MOCK` | `1` | Serve recorded responses, no network |
+| `CIVICH_CARD_KEY` | random 32 bytes | HMAC key for card integrity (section 5); never committed |
 | `CIVICH_PROVIDER_NAME`, `CIVICH_PROVIDER_LOCATION`, `CIVICH_PROVIDER_RETENTION` *(provisional)* | — | Trust-bar and consent-sheet text; location badge hidden until verified |
 
 **Client.** OpenAI SDK with `baseURL` from env, `temperature: 0`, `seed` if the provider supports it, tool calls with `tool_choice` forced to the one tool. Endpoint capabilities (seed, thinking, latency, image limits) are recorded in `docs/apertus-endpoint.md`.
@@ -302,7 +323,7 @@ Inside the `/api/plan` stream, errors arrive as an `error` event (the HTTP statu
 | `record_fact` | intake | `{ factId: string; value: FactValue }` (must be the asked fact and match its type) |
 | `extract_fields` | extract | `{ fields: { factId, value, confidence }[] }` restricted to the doc type's field list |
 | `explain_steps` | plan, replay | `{ steps: { stepId, summary, conclusion, evidence: {source_id, quote}[], tips: {text, source_id, quote}[] }[] }` (stepIds must be in the requested set) |
-| `draft_plan` | plan (AI-drafted) | steps in the pack `Step` shape (minus `applies_if`) + `reasoning_summary` + evidence |
+| `draft_plan` | plan (AI-drafted) | `DraftPlan`: ordered `phases`, `anchor`, steps in the pack `Step` shape minus `applies_if` (with `phase`, `after`, `deadline?`), `reasoning_summary` |
 | `answer_question` *(provisional name)* | ask | `{ answer, citations: {source_id, quote}[], unverifiable: boolean }` |
 
 **Validation and retries.** `callTool` parses the tool arguments with the tool's schema. On failure it sends **one repair retry** with the Zod error message; a second failure → `model_output_invalid`. Separately, transport errors (network, 429, 5xx) retry up to 2× with exponential backoff. Timeouts: ~20 s for intake/ask, ~60 s for extract and each explain call *(defaults, tuned at hour 0)*.
@@ -323,6 +344,7 @@ Inside the `/api/plan` stream, errors arrive as an `error` event (the HTTP statu
 packs/
   zh-moving/
     pack.yaml              # facts, steps, phases, offices, sources (schema: PackSchema)
+    versions.json          # append-only registry: { "<version>": "<packHash>" } for every released version
     sources/
       zh-stva-wohnsitzwechsel.txt   # plain-text snapshot of the official page
       …
@@ -333,8 +355,8 @@ packs/
 - **Schema:** `pack.yaml` is parsed and validated against `PackSchema` (section 4). Conditions are JSONLogic, evaluated with `json-logic-js`.
 - **Sources:** each entry has `url`, `fetched` date, `snapshot` path and `sha256` of the snapshot file's bytes. Snapshots are what Apertus sees and what quotes are checked against; the URL is a link for the user.
 - **Pack hash:** `packHash = sha256(canonicalJson({ pack, snapshotHashes }))`. It identifies the exact rules + evidence used by a run.
-- **Versioning:** `version` is bumped on any change to steps, rules or sources (a re-fetched source gets a new `fetched`, `sha256` and pack version). Run records pin `id`, `version` and `packHash`; replay detects drift.
-- **Validation at test time** (Vitest, runs in CI): every pack parses; every snapshot exists and its sha256 matches; every step's `sources`, `office` and `after` references exist; the `after` graph is acyclic and never points into a later phase; every `var` in `applies_if` is a declared fact; the anchor is a declared date fact. A step without a source snapshot is allowed but evaluates as `unverified`.
+- **Versioning:** `version` is bumped on any change to steps, rules or sources (a re-fetched source gets a new `fetched`, `sha256` and pack version). Only the current version is kept as files; each release appends `version → packHash` to `versions.json`, and older entries are never edited. Run records pin `id`, `version` and `packHash`; bundles embed the pack itself (section 9), so old runs stay replayable after a bump.
+- **Validation at test time** (Vitest, runs in CI): every pack parses; every snapshot exists and its sha256 matches; every step's `sources`, `office` and `after` references exist; the `after` graph is acyclic; **a step's `after` predecessors are in the same or an earlier phase**; every `var` in `applies_if` is a declared fact; the anchor is a declared date fact; the current `packHash` equals `versions.json[version]` and no existing entry changed (checked against `main`). A step without a source snapshot is allowed but evaluates as `unverified`.
 
 ## 9. Reproducibility
 
@@ -350,20 +372,21 @@ type RunManifest = {
   sources: { id: string; fetched: string; sha256: string }[];
   facts: Fact[];               // confirmed facts only; documents are never included
   factsHash: string;
-  outputs: { structureHash: string; cardHashes: Record<string, string> };
+  outputs: { structureHash: string; draftHash?: string /* AI-drafted only */;
+             cardHashes: Record<string, string>; cachedCards: string[] /* step ids reused from the client cache */ };
 };
 ```
 
 - **Canonical JSON:** keys sorted, no insignificant whitespace, UTF-8, numbers in shortest form (RFC 8785 style). All hashes are sha256 hex of canonical JSON, except snapshots (raw file bytes).
 - `structureHash` covers `evaluation` + `layout` (decisions, phases, lanes, edges, dates). `cardHashes` cover each `CardText`.
-- **Bundle** (`plan-bundle.json`, downloaded from the audit panel): `{ manifest, evaluation, layout, cards }`. It references the pack by id/version/hash rather than embedding it; the pack comes from the public repo.
+- **Bundle** (`plan-bundle.json`, downloaded from the audit panel): `{ manifest, evaluation, draft, layout, cards, pack }`, where `pack` is the `LoadedPack` (parsed pack + source snapshots) for the exact version used (null in the AI-drafted tier). A bundle is self-contained: replay never needs an older checkout of the repo.
 
-**Replay** (`/api/replay` and `npx civich replay plan-bundle.json`, same `replay()` function):
+**Replay** (`/api/replay` and `npx civich replay plan-bundle.json`, same `replay()` function; always returns a `ReplayReport`, never an HTTP error for drift):
 
-1. Validate the bundle; load the pack at `manifest.pack.version` and check `packHash` and every source hash → mismatch is reported (`pack_mismatch`).
-2. Re-run `evaluate` + `layout` with `manifest.facts` → compare `structureHash` **exactly**; on mismatch, report the step-level diff.
-3. Re-run `explain_steps` (or `draft_plan`) with the same prompts, settings and model → quote check → compare each card's text with the original by a text-similarity score (metric *(provisional)*: normalised token-level similarity, plus the share of byte-identical cards).
-4. Output a `ReplayReport`: `{ packMatch, structure: { identical, diff? }, text: { identicalCards, total, meanSimilarity, perCard }, model: { requested, served } }`, shown as "✓ identical plan structure (9/9 steps) · explanations 97% identical".
+1. **Pack** (rule-checked tier): validate the bundle; recompute `packHash` from the embedded pack + snapshots and compare with `manifest.pack.sha256` (integrity); look up `versions.json[manifest.pack.version]` in the repo and compare (authenticity: this version was really published). Any difference → `pack.match: false` with all three hashes; the remaining steps still run on the embedded pack, but the report shows "not attested".
+2. **Structure:** rule-checked → re-run `evaluate` + `layout` on the embedded pack with `manifest.facts` and compare `structureHash` **exactly**, with a step-level diff on mismatch. AI-drafted → skipped (`structure: { skipped: "ai_drafted" }`): the structure is model output, and only its integrity (`draftHash`) is checked.
+3. **Text:** re-run `explain_steps` (on the embedded pack, or on the recorded draft) with the same explain inputs, prompts, settings and model → quote check → compare each card's text with the original by a text-similarity score (metric *(provisional)*: normalised token-level similarity, plus the share of byte-identical cards).
+4. Output a `ReplayReport`: `{ pack: { match, embeddedHash, manifestHash, registryHash } | null, structure: { identical, diff? } | { skipped }, text: { identicalCards, total, meanSimilarity, perCard }, model: { requested, served } }`, shown as "✓ identical plan structure (9/9 steps) · explanations 97% identical".
 
 | Reproducible | Not (fully) reproducible |
 |---|---|
@@ -386,8 +409,8 @@ type RunManifest = {
 | Error report | Only if the user clicks Report an error | GitHub issue form / mailto, opened by the user | Pre-filled with pack, step, version, source; no facts |
 
 - **Server:** stateless, no database, no cookies, no analytics, no personal data in logs. "Forget me" clears IndexedDB; there is nothing to delete server-side.
-- **Secrets:** API key only in server env; the client bundle is checked to contain no `APERTUS_*` values.
-- **CSP:** `default-src 'self'; connect-src 'self'; img-src 'self' blob: data:; frame-ancestors 'none'; object-src 'none'`. No third-party scripts. The browser can only reach our own origin.
+- **Secrets:** `APERTUS_API_KEY` and `CIVICH_CARD_KEY` only in server env; the client bundle is checked to contain no `APERTUS_*` or `CIVICH_CARD_KEY` values.
+- **CSP**, set per request by `middleware.ts` with a fresh nonce (Next.js reads it and applies it to its own inline bootstrap scripts; this makes pages dynamically rendered, which is fine since there is no static content worth caching): `default-src 'self'; script-src 'self' 'nonce-{n}' 'strict-dynamic'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' blob: data:; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'`. `'unsafe-inline'` for styles is a deliberate trade-off: React Flow and Next set inline `style` attributes, which nonces can't cover; style injection can't run code, and `connect-src`/`img-src 'self'` limit what it could leak. No third-party scripts. The browser can only reach our own origin. An e2e test loads every page with the CSP enabled and fails on any violation report.
 - **Input validation:** every route parses with Zod; strict size limits on text, fact counts and images; only allowed MIME types; pack ids must match an existing directory (no path traversal).
 - **Threats:**
   - *Prompt injection via documents or source pages:* untrusted content is delimited; tools are forced and schema-constrained; `extract_fields` can only return the doc type's fields, which the user confirms; `explain_steps` can only write text for the requested step ids; in the rule-checked tier the model can't change the plan's structure at all.
@@ -427,7 +450,8 @@ type RunManifest = {
 | Quote check fails | Claim dropped, card flagged; the step itself stays (structure is from rules) |
 | Missing fact at plan time | Step is `undecidable` → ⚠ Unverified, "ask {office}" |
 | No pack for the request | AI-drafted tier with its banner |
-| Replay pack drift | `pack_mismatch` with the differing hashes |
+| Replay pack drift | `ReplayReport.pack.match: false` with the differing hashes; shown as "not attested" |
+| Cached card fails MAC, key or quote check | Discarded and regenerated; never re-emitted |
 | IndexedDB unavailable (private browsing) *(optional handling)* | Profile kept in memory for the session, with a notice |
 
 ## 14. Open questions
