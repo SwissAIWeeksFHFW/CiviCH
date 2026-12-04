@@ -190,9 +190,17 @@ export function IntakeApp({ mock = false }: { mock?: boolean }) {
             <div ref={threadEnd} />
           </div>
           <div className="px-6 md:px-12">
+            {/* Nothing is left to ask in "done", and the reducer has no
+                answer for free text there, so the composer is disabled
+                instead of swallowing the message (#134). */}
             <PromptInput
               label={messages.chat.inputLabel}
-              placeholder={messages.chat.placeholder}
+              placeholder={
+                state.phase === "done"
+                  ? messages.chat.doneDisabled
+                  : messages.chat.placeholder
+              }
+              disabled={state.phase === "done"}
               onSubmit={(text) => dispatch({ type: "say", text })}
               busy={state.phase === "thinking"}
             />

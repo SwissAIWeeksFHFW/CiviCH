@@ -65,6 +65,16 @@ test("restatement, questions and the facts card", async ({ page }) => {
   ]);
   // Answered questions don't keep their buttons.
   await expect(chat.getByRole("button", { name: "B permit" })).toHaveCount(0);
+
+  // Nothing is left to ask, so the composer says so instead of taking a
+  // message the conversation has no answer for (#134).
+  const composer = chat.getByLabel("Your answer");
+  await expect(composer).toBeDisabled();
+  await expect(composer).toHaveAttribute(
+    "placeholder",
+    /Use .Start over. to begin again/,
+  );
+  await expect(chat.getByRole("button", { name: "Send" })).toBeDisabled();
 });
 
 test("Not quite asks for a correction, then restates", async ({ page }) => {
