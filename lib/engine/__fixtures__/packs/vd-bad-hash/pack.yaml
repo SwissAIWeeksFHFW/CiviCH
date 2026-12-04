@@ -1,0 +1,70 @@
+# Test-only pack for the loader unit tests. NOT real pack content: the source is
+# an example.org URL and no fee or deadline figure is taken as authoritative.
+id: vd-bad-hash
+version: 0.1.0
+title: Sample procedure in Canton Vaud
+anchor: move_date
+
+phases:
+  - id: before
+    label: Before you move
+  - id: after
+    label: After you move
+
+facts:
+  - id: move_date
+    type: date
+    question: When do you move?
+    why: Every deadline is counted from your moving date.
+  - id: has_dog
+    type: boolean
+    question: Are you moving with a dog?
+    why: Dogs are registered with your new commune.
+
+steps:
+  - id: tell_old_commune
+    title: Announce your departure
+    phase: before
+    applies_if: true
+    after: []
+    office: population_office
+    documents: []
+    subtasks: []
+    sources: []
+  - id: register_arrival
+    title: Register in your new commune
+    phase: after
+    applies_if: true
+    after: [tell_old_commune]
+    deadline:
+      relative_to: move_date
+      days: 14
+    office: population_office
+    how: in_person
+    documents: [Residence permit]
+    subtasks: [Book an appointment]
+    sources: [example_arrival]
+  - id: register_dog
+    title: Register your dog
+    phase: after
+    applies_if:
+      "==": [{ var: has_dog }, true]
+    after: [register_arrival]
+    office: population_office
+    documents: []
+    subtasks: []
+    sources: []
+
+offices:
+  population_office:
+    name: Example population office
+    url: https://example.org/population-office
+
+sources:
+  - id: example_arrival
+    title: Example arrival page
+    publisher: Example publisher
+    url: https://example.org/arrival
+    fetched: "2026-12-04"
+    snapshot: sources/arrivee.txt
+    sha256: 1a32fff2b3206c725bb570850fb1cfc5c9990ec0ab651600281519db27063a0b

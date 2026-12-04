@@ -9,3 +9,5 @@ packs/**/sources/
 fixtures/apertus/
 # Docs are hand-formatted for now; opt them in with a separate team-agreed PR.
 *.md
+# Loader test packs: some are deliberately malformed, so Prettier cannot parse them.
+lib/engine/__fixtures__/packs/
