@@ -41,7 +41,7 @@ The app is **not scaffolded yet**; this is the intended layout. Each track owns 
 |---|---|---|
 | **A · Intake & trust UI** (left panel) | `app/(main)/`, `components/intake/`, `components/trust/`, `lib/profile-store.ts` | Calls `/api/intake`, `/api/extract`; renders D's `Question`; hands confirmed `Profile` to B |
 | **B · Plan board UI** (right panel) | `components/plan/`, `components/audit/` | Renders `PlanResult` + `CardText` from the `/api/plan` event stream; shows `RunManifest` |
-| **C · AI pipeline & reproducibility** | `lib/apertus/` (client, tools, prompts, recorder), `app/api/`, `lib/run-record/`, `cli/` | Wraps Apertus, calls D's engine, emits stream events, run record, replay |
+| **C · AI pipeline & reproducibility** | `lib/apertus/` (client, tools, prompts, recorder), `app/api/`, `lib/run-record/`, `cli/`, `scripts/` | Wraps Apertus, calls D's engine, emits stream events, run record, replay |
 | **D · Knowledge, rules & evaluation** | `packs/`, `lib/engine/`, `eval/`, `fixtures/` | Packs, engine (`nextQuestions`, `evaluate`, `layout`), `fixtures/giulia-plan.json` that UIs build against |
 | **Shared** | `lib/schemas/` (Zod), `docs/`, root config | See rule below |
 
@@ -73,7 +73,7 @@ npx civich replay plan-bundle.json   # re-run a plan bundle and compare
 |---|---|
 | `APERTUS_BASE_URL` | OpenAI-compatible endpoint of the hosted Apertus 1.5 API |
 | `APERTUS_API_KEY` | Secret. Server-only. Locally in `.env.local`; in CI from the repo secret `APERTUS_KEY` |
-| `APERTUS_MODEL` | Exact, pinned model ID (e.g. `swiss-ai/Apertus-v1.5-70B`) |
+| `APERTUS_MODEL` | Exact, pinned model ID: `swiss-ai/apertus-v1.5-70b` (see `docs/apertus-endpoint.md`) |
 | `CIVICH_MOCK` | `1` = use recorded responses; the demo must always work in this mode |
 | `CIVICH_CARD_KEY` | Secret HMAC key for cached cards (≥ 32 chars); generated at startup in mock mode |
 | `CIVICH_PROVIDER_NAME`, `CIVICH_PROVIDER_LOCATION`, `CIVICH_PROVIDER_RETENTION`, `CIVICH_PROVIDER_LOCATION_VERIFIED` | Feed the trust line and consent sheet; only name and location reach the browser; the 🇨🇭 badge needs `..._LOCATION_VERIFIED=true` |

@@ -95,7 +95,12 @@ jobs:
             exit 1
           fi
 
-      # Live checks against the hosted API are added with the Apertus client
-      # (#29, #31). Until then this job runs the unit tests with the key present.
+      # Endpoint capability probe (#29): synthetic prompts only, report goes
+      # to the job summary and the log (the API cannot read summaries).
+      # Client tests against the live API follow in #31.
+      - name: Probe Apertus endpoint
+        shell: bash
+        run: pnpm probe:apertus | tee -a "$GITHUB_STEP_SUMMARY"
+
       - name: Unit tests (live mode)
         run: pnpm test
