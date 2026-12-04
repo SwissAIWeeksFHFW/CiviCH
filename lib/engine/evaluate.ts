@@ -1,4 +1,5 @@
 // Co-authored-by: Claude Code <noreply@anthropic.com>
+import { answeredFacts } from "@/lib/facts";
 import {
   type Evaluation,
   EvaluationSchema,
@@ -21,7 +22,7 @@ import { evaluateRule } from "./three-valued";
  * (non-negotiable 5); the model only writes text for the steps it returns.
  */
 export function evaluate(pack: Pack, facts: readonly Fact[]): Evaluation {
-  const available = availableFacts(facts);
+  const available = answeredFacts(facts);
   const decisions = pack.steps.map((step): StepDecision => {
     const { result, factsUsed, missing } = evaluateRule(
       step.applies_if,
@@ -45,30 +46,6 @@ export function evaluate(pack: Pack, facts: readonly Fact[]): Evaluation {
   });
 
   return EvaluationSchema.parse({ decisions } satisfies Evaluation);
-}
-
-/**
- * The facts a rule may read, by id.
- *
- * Two kinds are left out, and both then make a rule that needs them
- * undecidable rather than false:
- * - unconfirmed: model output is a proposal until the user ticks it
- *   (non-negotiable 3), so it must never decide a step;
- * - null-valued: the user has no answer, which cannot decide anything.
- *
- * A repeated id keeps the last entry, so a corrected fact wins over the one it
- * replaced.
- */
-function availableFacts(facts: readonly Fact[]): ReadonlyMap<string, Fact> {
-  const available = new Map<string, Fact>();
-  for (const fact of facts) {
-    if (!fact.confirmed || fact.value === null) {
-      available.delete(fact.id);
-      continue;
-    }
-    available.set(fact.id, fact);
-  }
-  return available;
 }
 
 function statusOf(result: boolean | null): StepStatus {
