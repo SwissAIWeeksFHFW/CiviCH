@@ -1,0 +1,173 @@
+[
+  {
+    "id": "chch-checklist-demenagement",
+    "title": "Checklist déménagement",
+    "publisher": "ch.ch (Confédération, cantons et communes)",
+    "url": "https://www.ch.ch/fr/checkliste-demenagement",
+    "snapshot": "sources/chch-checklist-demenagement.txt",
+    "fetched": "2026-12-04",
+    "sha256": "f65655883ef9f8a6bcb2ecedb8578147dc67fc5cc52885866612ca494f5d0803"
+  },
+  {
+    "id": "chch-annonce-depart-arrivee",
+    "title": "Annonce de départ et d'arrivée à la commune de domicile",
+    "publisher": "ch.ch (Confédération, cantons et communes)",
+    "url": "https://www.ch.ch/fr/logement/demenagement/annonce-de-depart-et-d-arrivee/",
+    "snapshot": "sources/chch-annonce-depart-arrivee.txt",
+    "fetched": "2026-12-04",
+    "sha256": "7af29549a0bc822dadc71b92824f5787d87c8d749386f66f545cdf2e08a17089"
+  },
+  {
+    "id": "chch-etrangers-demenager",
+    "title": "Déménager en Suisse (étrangers)",
+    "publisher": "ch.ch (Confédération, cantons et communes)",
+    "url": "https://www.ch.ch/fr/etrangers-en-suisse/vivre-en-suisse/demenager-en-suisse/",
+    "snapshot": "sources/chch-etrangers-demenager.txt",
+    "fetched": "2026-12-04",
+    "sha256": "8d9417156325de7c9aa94bb31e2e1e40fee57598e6428c32ab5bf3eac5d446aa"
+  },
+  {
+    "id": "vd-obligation-de-se-declarer",
+    "title": "Obligation de se déclarer",
+    "publisher": "État de Vaud",
+    "url": "https://www.vd.ch/population/controle-des-habitants/obligation-de-se-declarer",
+    "snapshot": "sources/vd-obligation-de-se-declarer.txt",
+    "fetched": "2026-12-04",
+    "sha256": "e762f440c6d2808518b49a1aba92c69dfa0df97254bde1cb8cee253d33e0a702"
+  },
+  {
+    "id": "vd-changement-adresse",
+    "title": "Changement d'adresse",
+    "publisher": "État de Vaud",
+    "url": "https://www.vd.ch/population/controle-des-habitants/changement-dadresse",
+    "snapshot": "sources/vd-changement-adresse.txt",
+    "fetched": "2026-12-04",
+    "sha256": "f0933c39732c56716604393fcb7c45579cefdc4ef2d3b3fc06e0aabefcdba36e"
+  },
+  {
+    "id": "vd-edemenagement",
+    "title": "Annoncer son changement d'adresse au contrôle des habitants (eDéménagement)",
+    "publisher": "État de Vaud",
+    "url": "https://www.vd.ch/prestation/annoncer-son-changement-dadresse-au-controle-des-habitants",
+    "snapshot": "sources/vd-edemenagement.txt",
+    "fetched": "2026-12-04",
+    "sha256": "035fb043fdbfb09c60ca448c75df3d67e876479c19d8f86d0c160ee413f35b81"
+  },
+  {
+    "id": "morges-depart-etrangers",
+    "title": "Départ de Morges – étrangères et étrangers",
+    "publisher": "Ville de Morges, Office de la population",
+    "url": "https://www.morges.ch/vivre-a-morges/population-sejour-et-travail/office-de-la-population/population-etrangere/depart-de-morges--etrangeres-et-etrangers-209139",
+    "snapshot": "sources/morges-depart-etrangers.txt",
+    "fetched": "2026-12-04",
+    "sha256": "0de8e1d0ff4caac2f2e6fc5b3aad21a1278937c94aa46b889ead0be2be44a8b5"
+  },
+  {
+    "id": "morges-depart-suisses",
+    "title": "Départ de Morges – Suisses",
+    "publisher": "Ville de Morges, Office de la population",
+    "url": "https://www.morges.ch/vivre-a-morges/population-sejour-et-travail/office-de-la-population/population-suisse/depart-de-morges--suisses-209138",
+    "snapshot": "sources/morges-depart-suisses.txt",
+    "fetched": "2026-12-04",
+    "sha256": "e1b746136bf3949bcd7e81321dc0667628abc67c3fe9be6467930693127682e8"
+  },
+  {
+    "id": "lausanne-arrivee-ue-aele",
+    "title": "Inscription à Lausanne pour une personne de nationalité UE/AELE",
+    "publisher": "Ville de Lausanne, Contrôle des habitants",
+    "url": "https://www.lausanne.ch/prestations/controle-des-habitants/arrivee-inscription-UE-AELE.html",
+    "snapshot": "sources/lausanne-arrivee-ue-aele.txt",
+    "fetched": "2026-12-04",
+    "sha256": "8c17e584a1af0307d9de956d836fc003c142a30d6e0ae381afe698a1bc666f52"
+  },
+  {
+    "id": "lausanne-arrivee-etats-tiers",
+    "title": "Inscription à Lausanne pour une personne d'une autre nationalité (État tiers)",
+    "publisher": "Ville de Lausanne, Contrôle des habitants",
+    "url": "https://www.lausanne.ch/prestations/controle-des-habitants/arrivee-inscription-autre-nationalite-letr.html",
+    "snapshot": "sources/lausanne-arrivee-etats-tiers.txt",
+    "fetched": "2026-12-04",
+    "sha256": "df5fed372ec45f8343241ccf71405cc8cdd53ec97ca60cbf424bfa69eea8b499"
+  },
+  {
+    "id": "lausanne-arrivee-suisses",
+    "title": "Inscription à Lausanne pour une personne de nationalité suisse",
+    "publisher": "Ville de Lausanne, Contrôle des habitants",
+    "url": "https://www.lausanne.ch/prestations/controle-des-habitants/arrivee-inscription-suisse.html",
+    "snapshot": "sources/lausanne-arrivee-suisses.txt",
+    "fetched": "2026-12-04",
+    "sha256": "18eef6e295ca33314f853a4368b7b1c915f87766d893c4f32ea1bc3bf21ac863"
+  },
+  {
+    "id": "vd-spop-arrivee-autre-canton-ue-aele",
+    "title": "Arrivée d'un autre canton (UE/AELE)",
+    "publisher": "État de Vaud, Service de la population (SPOP)",
+    "url": "https://www.vd.ch/population/population-etrangere/entree-et-sejour/union-europeenne/arrivee-dun-autre-canton",
+    "snapshot": "sources/vd-spop-arrivee-autre-canton-ue-aele.txt",
+    "fetched": "2026-12-04",
+    "sha256": "5a07d1eda993a6c466618bba164fa5852a8ee22d111b63746951c9335fae7d18"
+  },
+  {
+    "id": "morges-renouvellement-permis",
+    "title": "Renouvellement de permis B, C, L",
+    "publisher": "Ville de Morges, Office de la population",
+    "url": "https://www.morges.ch/vivre-a-morges/population-sejour-et-travail/office-de-la-population/population-etrangere/renouvellement-de-permis-b-c-l-209141",
+    "snapshot": "sources/morges-renouvellement-permis.txt",
+    "fetched": "2026-12-04",
+    "sha256": "77abeb8fc4623413905c53f46bd680cb5c35d25b1696e2d872ca9f2798cc9c87"
+  },
+  {
+    "id": "vd-san-changement-adresse",
+    "title": "Annoncer un changement d'adresse au Service des automobiles et de la navigation",
+    "publisher": "État de Vaud, Service des automobiles et de la navigation (SAN)",
+    "url": "https://www.vd.ch/prestation/annoncer-un-changement-dadresse-au-service-des-automobiles-et-de-la-navigation",
+    "snapshot": "sources/vd-san-changement-adresse.txt",
+    "fetched": "2026-12-04",
+    "sha256": "39680faa90f3a981e0db0595b62741353f32f4e5f6a8e8d0f18f253b62314273"
+  },
+  {
+    "id": "vd-san-permis-circulation",
+    "title": "Modifier ou remplacer son permis de circulation",
+    "publisher": "État de Vaud, Service des automobiles et de la navigation (SAN)",
+    "url": "https://www.vd.ch/mobilite/automobile-et-navigation/vehicules/modifier-ou-remplacer-son-permis-de-circulation",
+    "snapshot": "sources/vd-san-permis-circulation.txt",
+    "fetched": "2026-12-04",
+    "sha256": "923327a3a0c1cc0919ebf8272852f17deceeef7bb35a2e926068aa25e3ef3af6"
+  },
+  {
+    "id": "lausanne-enregistrement-chiens",
+    "title": "Enregistrement et inscription/désinscription des chiens",
+    "publisher": "Ville de Lausanne, Bureau des impôts",
+    "url": "https://www.lausanne.ch/prestations/finances/enregistrement-des-chiens.html",
+    "snapshot": "sources/lausanne-enregistrement-chiens.txt",
+    "fetched": "2026-12-04",
+    "sha256": "ffdd3e43c978e0b138da9a413564f7210ce2b8214c2458a26c17a00b1627acc1"
+  },
+  {
+    "id": "lausanne-impot-chiens-faq",
+    "title": "FAQ – impôt sur les chiens",
+    "publisher": "Ville de Lausanne, Bureau des impôts",
+    "url": "https://www.lausanne.ch/prestations/finances/enregistrement-des-chiens/faq-impot-chiens.html",
+    "snapshot": "sources/lausanne-impot-chiens-faq.txt",
+    "fetched": "2026-12-04",
+    "sha256": "999ac0f15612932d60f3387dc9e08f34914de17f7f2db410cf28aa95b9e35eea"
+  },
+  {
+    "id": "amicus",
+    "title": "AMICUS – banque de données des chiens",
+    "publisher": "Identitas AG, on behalf of the Federal Food Safety and Veterinary Office (FSVO)",
+    "url": "https://www.amicus.ch/",
+    "snapshot": "sources/amicus.txt",
+    "fetched": "2026-12-04",
+    "sha256": "e151b5ed7eb1fb67106e6baea1d77acbe1788fbbfc4824cc5ba055a971f44aec"
+  },
+  {
+    "id": "post-reexpedition",
+    "title": "Changement d'adresse avec réexpédition",
+    "publisher": "La Poste Suisse",
+    "url": "https://www.post.ch/fr/reception/demenagement/changement-d-adresse-avec-reexpedition",
+    "snapshot": "sources/post-reexpedition.txt",
+    "fetched": "2026-12-04",
+    "sha256": "fc70fafc166826de9ce15cc770696561326394951e0d59b4dce9447c2cf2360b"
+  }
+]

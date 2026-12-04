@@ -21,9 +21,9 @@ A `PlanResult` for the demo persona: Giulia (Italian, B permit) moves from **Mor
 
 What is real and what is a placeholder:
 
-- **Real:** every quote is copied word for word from the official page it cites (ch.ch, post.ch, vd.ch, lausanne.ch), fetched on 2026-12-04. Each `sha256` is the hash of that page's plain text as we extracted it.
+- **Real:** every quote is copied word for word from a snapshot in `packs/vd-moving/sources/`, and each evidence `sha256` is that snapshot's hash. `fixtures.test.ts` checks both.
 - **Placeholder:** `cacheKey`, `mac`, the prompt hash and the pack hash, plus `structureHash` and the card hashes, which aren't computed with the canonical JSON from `lib/run-record`. The model provider is `"fixture"`.
-- The source snapshots themselves land with #62 (`packs/vd-moving/sources/`). When they do, re-check the quotes against them and update the `sha256` values.
+- When a snapshot is re-fetched, its hash changes: update the matching `sha256` values here (the test tells you which).
 - Step titles, fees and offices are not part of `PlanResult`; they come from the pack (#63) or the `layout_ready` event's `titles`.
 
 ## `questions.json`
