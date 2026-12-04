@@ -70,6 +70,9 @@ jobs:
       # The only place the secret is read. Never echo it or pass it to a
       # command that prints its environment.
       APERTUS_API_KEY: ${{ secrets.APERTUS_KEY }}
+      # Not secret: repository variables (Settings → Secrets and variables → Actions → Variables).
+      APERTUS_BASE_URL: ${{ vars.APERTUS_BASE_URL }}
+      APERTUS_MODEL: ${{ vars.APERTUS_MODEL }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

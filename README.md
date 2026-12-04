@@ -20,7 +20,21 @@ pnpm install
 pnpm dev                              # http://localhost:3000
 ```
 
-Environment variables (`.env.example`, `CIVICH_MOCK=1` offline mode) arrive with #26.
+### Environment
+
+```bash
+cp .env.example .env.local    # git-ignored; never commit it
+```
+
+Then either fill in the Apertus values from the team password manager (live mode), or run offline in mock mode, which replays recorded responses and needs no key:
+
+```bash
+CIVICH_MOCK=1 pnpm dev
+```
+
+Every variable is documented in [`.env.example`](.env.example) and validated by `lib/env.ts`. In live mode the server refuses to start and lists the missing variables (never their values). Only the provider name and location reach the browser.
+
+**CI:** all default jobs run with `CIVICH_MOCK=1` and no key. The manual live job (Actions → CI → Run workflow, tick "live") reads the key from the repository secret `APERTUS_KEY`, mapped to `APERTUS_API_KEY`, and the base URL and model from the repository variables `APERTUS_BASE_URL` and `APERTUS_MODEL`.
 
 For end-to-end tests, download the browser once:
 
