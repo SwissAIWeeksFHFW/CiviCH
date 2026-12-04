@@ -10,14 +10,26 @@ import { createOpenAiTransport } from "./transport";
 
 const live = process.env.APERTUS_LIVE === "1";
 
+/** Fail with the variable's name, never its value, if the live job lacks one. */
+const LiveEnvSchema = z.object({
+  APERTUS_BASE_URL: z.url({ error: "APERTUS_BASE_URL missing or not a URL" }),
+  APERTUS_API_KEY: z.string({ error: "APERTUS_API_KEY missing" }).min(1),
+  APERTUS_MODEL: z.string({ error: "APERTUS_MODEL missing" }).min(1),
+});
+
 describe.skipIf(!live)("callTool against live Apertus", () => {
   it("gives the same tool output for the same request twice", async () => {
+    const parsed = LiveEnvSchema.safeParse(process.env);
+    if (!parsed.success) {
+      throw new Error(parsed.error.issues.map((i) => i.message).join("; "));
+    }
+    const env = parsed.data;
     const apertus = createApertus({
       transport: createOpenAiTransport({
-        baseUrl: process.env.APERTUS_BASE_URL ?? "",
-        apiKey: process.env.APERTUS_API_KEY ?? "",
+        baseUrl: env.APERTUS_BASE_URL,
+        apiKey: env.APERTUS_API_KEY,
       }),
-      model: process.env.APERTUS_MODEL ?? "",
+      model: env.APERTUS_MODEL,
     });
     const call = {
       tool: {
@@ -44,7 +56,8 @@ describe.skipIf(!live)("callTool against live Apertus", () => {
 
     const first = await apertus.callTool(call);
     const second = await apertus.callTool(call);
-    // Synthetic data only, so printing the outputs is safe.
+    // Synthetic data only, so printing the outputs is safe. Meta holds the
+    // served model, fingerprint, attempts, latency and tokens: no headers.
     console.log(
       JSON.stringify({
         first: first.value,

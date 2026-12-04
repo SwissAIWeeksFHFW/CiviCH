@@ -261,6 +261,187 @@ describe("callTool", () => {
   });
 });
 
+/** A response with several tool calls, each `[id, name, args]`. */
+function callsResponse(...calls: [string, string, unknown][]): ChatResponse {
+  return {
+    model: "swiss-ai/apertus-v1.5-70b",
+    choices: [
+      {
+        finish_reason: "tool_calls",
+        message: {
+          content: null,
+          tool_calls: calls.map(([id, name, args]) => ({
+            id,
+            type: "function",
+            function: { name, arguments: JSON.stringify(args) },
+          })),
+        },
+      },
+    ],
+  };
+}
+
+describe("callTool edge cases", () => {
+  it("lets an exception from check propagate unchanged", async () => {
+    const { apertus, logs } = setup(toolResponse(good));
+    const bug = new RangeError("bug in check");
+    const error = await apertus
+      .callTool({
+        ...baseCall,
+        check: () => {
+          throw bug;
+        },
+      })
+      .catch((e: unknown) => e);
+
+    expect(error).toBe(bug);
+    expect(logs).toEqual([expect.objectContaining({ outcome: "error" })]);
+    expect(logs[0]).not.toHaveProperty("code");
+  });
+
+  it("repairs a call to the wrong tool, answering every call it made", async () => {
+    const { apertus, requests } = setup(
+      callsResponse(
+        ["call_a", "classify_request", {}],
+        ["call_b", "other", {}],
+      ),
+      toolResponse(good),
+    );
+    await expect(apertus.callTool(baseCall)).resolves.toMatchObject({
+      value: good,
+    });
+
+    const repair = requests[1]?.request.messages.slice(2) ?? [];
+    expect(repair).toEqual([
+      expect.objectContaining({
+        role: "assistant",
+        tool_calls: [
+          expect.objectContaining({ id: "call_a" }),
+          expect.objectContaining({ id: "call_b" }),
+        ],
+      }),
+      {
+        role: "tool",
+        tool_call_id: "call_a",
+        content: expect.stringContaining(
+          "You called classify_request, which is not available. Call record_fact instead.",
+        ),
+      },
+      expect.objectContaining({ role: "tool", tool_call_id: "call_b" }),
+    ]);
+  });
+
+  it("takes the first of several matching calls and logs how many it ignored", async () => {
+    const { apertus, logs } = setup(
+      callsResponse(
+        ["call_1", "record_fact", good],
+        ["call_2", "record_fact", { factId: "dog", value: "yes" }],
+        ["call_3", "record_fact", { factId: "car", value: "yes" }],
+      ),
+    );
+    await expect(apertus.callTool(baseCall)).resolves.toMatchObject({
+      value: good,
+    });
+    expect(logs[0]).toMatchObject({ outcome: "ok", extraToolCalls: 2 });
+  });
+
+  it("sends no empty assistant turn when the model said nothing", async () => {
+    const { apertus, requests } = setup(
+      {
+        model: "m",
+        choices: [{ finish_reason: "stop", message: { content: null } }],
+      },
+      toolResponse(good),
+    );
+    await apertus.callTool(baseCall);
+    expect(requests[1]?.request.messages.slice(2)).toEqual([
+      {
+        role: "user",
+        content: expect.stringContaining("did not call the tool record_fact"),
+      },
+    ]);
+  });
+});
+
+describe("callTool deadline and cancellation", () => {
+  /** A clock the stub transport moves forward by `costMs` per request. */
+  function timed(costMs: number, ...responses: ChatResponse[]) {
+    let clock = 0;
+    const requests: { timeoutMs: number }[] = [];
+    const logs: ApertusLogEntry[] = [];
+    const apertus = createApertus({
+      model: "m",
+      now: () => clock,
+      log: (entry) => logs.push(entry),
+      transport: async (_request, { timeoutMs }) => {
+        requests.push({ timeoutMs });
+        clock += costMs;
+        const next = responses.shift();
+        if (!next) throw new Error("unexpected extra call");
+        return next;
+      },
+    });
+    return { apertus, requests, logs };
+  }
+
+  it("gives the repair attempt only what is left of the 30 s deadline", async () => {
+    const { apertus, requests } = timed(
+      18_000,
+      toolResponse({ factId: 1 }),
+      toolResponse(good),
+    );
+    await apertus.callTool(baseCall);
+    expect(requests.map((r) => r.timeoutMs)).toEqual([20_000, 12_000]);
+  });
+
+  it("fails with apertus_timeout instead of repairing once the deadline has passed", async () => {
+    const { apertus, requests, logs } = timed(
+      31_000,
+      toolResponse({ factId: 1 }),
+    );
+    await expect(apertus.callTool(baseCall)).rejects.toMatchObject({
+      code: "apertus_timeout",
+      status: 504,
+    });
+    expect(requests).toHaveLength(1);
+    expect(logs[0]).toMatchObject({
+      outcome: "error",
+      code: "apertus_timeout",
+    });
+  });
+
+  it("makes no request when the signal is already aborted", async () => {
+    const { apertus, requests, logs } = setup(toolResponse(good));
+    const controller = new AbortController();
+    controller.abort();
+    await expect(
+      apertus.callTool({ ...baseCall, signal: controller.signal }),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(requests).toHaveLength(0);
+    expect(logs[0]).toMatchObject({ outcome: "aborted", attempts: 0 });
+  });
+
+  it("stops without a repair attempt when aborted during a request", async () => {
+    const controller = new AbortController();
+    const requests: unknown[] = [];
+    const logs: ApertusLogEntry[] = [];
+    const apertus = createApertus({
+      model: "m",
+      log: (entry) => logs.push(entry),
+      transport: async (_request, { signal }) => {
+        requests.push(signal);
+        controller.abort();
+        throw new Error("request aborted");
+      },
+    });
+    await expect(
+      apertus.callTool({ ...baseCall, signal: controller.signal }),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(requests).toEqual([controller.signal]);
+    expect(logs[0]).toMatchObject({ outcome: "aborted", attempts: 1 });
+  });
+});
+
 describe("callTool logging", () => {
   it("logs no prompt content, arguments or model output", async () => {
     const { apertus, logs } = setup(

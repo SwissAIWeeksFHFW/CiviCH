@@ -7,20 +7,24 @@ import type { z } from "zod";
 import { getServerEnv } from "@/lib/env";
 import { createApertus, type ToolCall, type ToolResult } from "./call-tool";
 import { ApertusError } from "./errors";
+import { requestHash } from "./request-hash";
 import { createOpenAiTransport, type ChatTransport } from "./transport";
 
 export * from "./call-tool";
 export * from "./errors";
+export { requestHash } from "./request-hash";
 export { MODEL_SETTINGS, TIMEOUTS_MS, USER_AGENT } from "./settings";
 export type { ChatMessage, ChatTransport } from "./transport";
 
 /**
  * Mock mode has no network. Recorded responses replace this transport in #32;
- * until then every call fails the way an unknown recording will.
+ * until then every call fails the way an unknown recording will, naming the
+ * request hash so the missing fixture can be recorded. Routes must not call
+ * callTool on the demo path before #32 lands (main must run in mock mode).
  */
-const noRecordingTransport: ChatTransport = async () => {
+const noRecordingTransport: ChatTransport = async (request) => {
   throw new ApertusError("apertus_unavailable", {
-    detail: "No recorded response in mock mode.",
+    detail: `No recording for request ${requestHash(request)} (mock mode).`,
   });
 };
 

@@ -8,6 +8,8 @@ import pkg from "@/package.json";
 /**
  * Temperature 0 for reproducibility. The endpoint accepts `seed` but it has
  * no observable effect at temperature 0; we send it and record it anyway.
+ * Run record (#79): don't present the seed as what makes output repeatable;
+ * that is temperature 0 plus the served `system_fingerprint`.
  */
 export const MODEL_SETTINGS = {
   temperature: 0,
@@ -19,7 +21,13 @@ export const MODEL_SETTINGS = {
 export const TIMEOUTS_MS = { short: 20_000, long: 60_000 } as const;
 export type TimeoutClass = keyof typeof TIMEOUTS_MS;
 
-/** Transport retries on network errors, timeouts, 429 and 5xx (SDK backoff). */
+/**
+ * Deadline for a whole callTool (repair and transport retries included), as a
+ * multiple of its per-attempt timeout: 30 s short, 90 s long.
+ */
+export const DEADLINE_FACTOR = 1.5;
+
+/** Transport retries on network errors, 429 and 5xx; never on timeouts. */
 export const TRANSPORT_RETRIES = 2;
 
 /** The provider requires a User-Agent (docs/apertus-endpoint.md). */

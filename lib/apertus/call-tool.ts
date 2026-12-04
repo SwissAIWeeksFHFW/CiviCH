@@ -5,12 +5,21 @@
 // problem; a second failure is `model_output_invalid`. Transport retries
 // (network, 429, 5xx) happen below, in the transport.
 //
+// Time: the whole call, repair and transport retries included, has one
+// deadline of DEADLINE_FACTOR × the timeout class (30 s short, 90 s long).
+// The caller's AbortSignal cancels it at any point.
+//
 // Logging: one line per call with the tool name, outcome, attempts, latency
 // and token counts. Never prompts, facts, arguments or model output.
 import "server-only";
 import { z } from "zod";
 import { ApertusError, type ApertusErrorCode } from "./errors";
-import { MODEL_SETTINGS, TIMEOUTS_MS, type TimeoutClass } from "./settings";
+import {
+  DEADLINE_FACTOR,
+  MODEL_SETTINGS,
+  TIMEOUTS_MS,
+  type TimeoutClass,
+} from "./settings";
 import type {
   ChatMessage,
   ChatRequest,
@@ -34,9 +43,15 @@ export type ToolCall<S extends z.ZodType> = {
   timeout?: TimeoutClass;
   maxTokens?: number;
   /**
+   * Cancels the call, e.g. when the browser disconnects from the route.
+   * The call then rejects with `signal.reason` and makes no further request.
+   */
+  signal?: AbortSignal;
+  /**
    * Checks the schema can't express, e.g. "stepIds must be in the requested
    * set". Return a description of the problem (sent to the model in the
-   * repair retry, never logged) or null when the value is fine.
+   * repair retry, never logged) or null when the value is fine. Exceptions
+   * thrown here are bugs and propagate unchanged.
    */
   check?: (value: z.output<S>) => string | null;
 };
@@ -58,13 +73,16 @@ export type ToolResult<T> = {
 export type ApertusLogEntry = {
   event: "apertus.tool_call";
   tool: string;
-  outcome: "ok" | "error";
+  /** `error` without a code means a bug on our side, not Apertus. */
+  outcome: "ok" | "error" | "aborted";
   code?: ApertusErrorCode;
   upstreamStatus?: number;
   attempts: number;
   latencyMs: number;
   promptTokens: number;
   completionTokens: number;
+  /** Tool calls beyond the first matching one, which are ignored. A count only. */
+  extraToolCalls?: number;
 };
 export type ApertusLogger = (entry: ApertusLogEntry) => void;
 
@@ -89,52 +107,71 @@ export function createApertus(deps: {
   async function callTool<S extends z.ZodType>(
     req: ToolCall<S>,
   ): Promise<ToolResult<z.output<S>>> {
-    const { tool } = req;
+    const { tool, signal } = req;
     const started = now();
+    const attemptMs = TIMEOUTS_MS[req.timeout ?? "short"];
+    const deadline = started + attemptMs * DEADLINE_FACTOR;
     const usage = { promptTokens: 0, completionTokens: 0 };
     let attempts = 0;
+    let extraToolCalls = 0;
     let messages = req.messages;
 
-    const finish = (
-      outcome: "ok" | "error",
-      error?: ApertusError,
-    ): ApertusLogEntry => {
+    const finish = (outcome: ApertusLogEntry["outcome"], err?: unknown) => {
       const entry: ApertusLogEntry = {
         event: "apertus.tool_call",
         tool: tool.name,
         outcome,
-        ...(error && { code: error.code }),
-        ...(error?.upstreamStatus !== undefined && {
-          upstreamStatus: error.upstreamStatus,
-        }),
+        ...(err instanceof ApertusError && { code: err.code }),
+        ...(err instanceof ApertusError &&
+          err.upstreamStatus !== undefined && {
+            upstreamStatus: err.upstreamStatus,
+          }),
         attempts,
         latencyMs: Math.round(now() - started),
         ...usage,
+        ...(extraToolCalls > 0 && { extraToolCalls }),
       };
       log(entry);
       return entry;
     };
 
+    /** Only errors from the transport are upstream errors. */
+    const send = async (request: ChatRequest, timeoutMs: number) => {
+      try {
+        return await deps.transport(request, { timeoutMs, signal });
+      } catch (err) {
+        signal?.throwIfAborted();
+        throw err instanceof ApertusError
+          ? err
+          : new ApertusError("apertus_error");
+      }
+    };
+
     try {
       const toolSpec = toToolSpec(tool);
       while (attempts < MAX_ATTEMPTS) {
+        signal?.throwIfAborted();
+        const remaining = deadline - now();
+        if (remaining <= 0) throw new ApertusError("apertus_timeout");
         attempts += 1;
-        const request: ChatRequest = {
-          model: deps.model,
-          messages,
-          tools: [toolSpec],
-          tool_choice: { type: "function", function: { name: tool.name } },
-          temperature: MODEL_SETTINGS.temperature,
-          seed: MODEL_SETTINGS.seed,
-          max_tokens: req.maxTokens ?? MODEL_SETTINGS.maxTokens,
-        };
-        const response = await deps.transport(request, {
-          timeoutMs: TIMEOUTS_MS[req.timeout ?? "short"],
-        });
+
+        const response = await send(
+          {
+            model: deps.model,
+            messages,
+            tools: [toolSpec],
+            tool_choice: { type: "function", function: { name: tool.name } },
+            temperature: MODEL_SETTINGS.temperature,
+            seed: MODEL_SETTINGS.seed,
+            max_tokens: req.maxTokens ?? MODEL_SETTINGS.maxTokens,
+          },
+          Math.min(attemptMs, remaining),
+        );
         usage.promptTokens += response.usage?.prompt_tokens ?? 0;
         usage.completionTokens += response.usage?.completion_tokens ?? 0;
 
         const read = readToolCall(response, req);
+        extraToolCalls += read.extraToolCalls;
         if (read.ok) {
           const entry = finish("ok");
           return {
@@ -153,10 +190,8 @@ export function createApertus(deps: {
       }
       throw new ApertusError("model_output_invalid");
     } catch (err) {
-      const error =
-        err instanceof ApertusError ? err : new ApertusError("apertus_error");
-      finish("error", error);
-      throw error;
+      finish(signal?.aborted ? "aborted" : "error", err);
+      throw err;
     }
   }
 
@@ -175,22 +210,67 @@ function toToolSpec(tool: ToolDefinition<z.ZodType>) {
   };
 }
 
-type ReadResult<T> =
-  { ok: true; value: T } | { ok: false; repair: ChatMessage[] };
+type ToolCallResult = NonNullable<
+  ChatResponse["choices"][number]["message"]["tool_calls"]
+>[number];
 
-/** Validate the tool call; on failure, build the messages for the repair retry. */
+type ReadResult<T> = { extraToolCalls: number } & (
+  { ok: true; value: T } | { ok: false; repair: ChatMessage[] }
+);
+
+/** The assistant turn that made these tool calls, replayed in the repair. */
+function assistantTurn(calls: ToolCallResult[]): ChatMessage {
+  return {
+    role: "assistant",
+    content: null,
+    tool_calls: calls.map((c) => ({
+      id: c.id,
+      type: "function",
+      function: { name: c.function.name, arguments: c.function.arguments },
+    })),
+  };
+}
+
+/**
+ * Validate the tool call; on failure, build the messages for the repair retry.
+ * Repair messages are prompt content: they may echo values from the model's
+ * output (Zod messages included), so they must never be logged (#58).
+ */
 function readToolCall<S extends z.ZodType>(
   response: ChatResponse,
   req: ToolCall<S>,
 ): ReadResult<z.output<S>> {
   const name = req.tool.name;
   const message = response.choices[0]?.message;
-  const call = message?.tool_calls?.find((c) => c.function.name === name);
-  if (!call) {
+  const calls = message?.tool_calls ?? [];
+  const matching = calls.filter((c) => c.function.name === name);
+  const call = matching[0];
+
+  if (!call && calls.length > 0) {
+    // Every tool call needs a tool reply before the next user turn.
     return {
       ok: false,
+      extraToolCalls: 0,
       repair: [
-        { role: "assistant", content: message?.content ?? "" },
+        assistantTurn(calls),
+        ...calls.map((c): ChatMessage => ({
+          role: "tool",
+          tool_call_id: c.id,
+          content: `You called ${c.function.name}, which is not available. Call ${name} instead.`,
+        })),
+      ],
+    };
+  }
+  if (!call) {
+    const content = message?.content;
+    return {
+      ok: false,
+      extraToolCalls: 0,
+      repair: [
+        // An empty assistant turn trips some chat templates; leave it out.
+        ...(content
+          ? [{ role: "assistant" as const, content } satisfies ChatMessage]
+          : []),
         {
           role: "user",
           content: `You did not call the tool ${name}. Call ${name} with arguments that match its schema.`,
@@ -199,22 +279,14 @@ function readToolCall<S extends z.ZodType>(
     };
   }
 
+  const extraToolCalls = matching.length - 1;
   const problem = findProblem(call.function.arguments, req);
-  if (problem.ok) return problem;
+  if (problem.ok) return { ...problem, extraToolCalls };
   return {
     ok: false,
+    extraToolCalls,
     repair: [
-      {
-        role: "assistant",
-        content: null,
-        tool_calls: [
-          {
-            id: call.id,
-            type: "function",
-            function: { name, arguments: call.function.arguments },
-          },
-        ],
-      },
+      assistantTurn([call]),
       {
         role: "tool",
         tool_call_id: call.id,

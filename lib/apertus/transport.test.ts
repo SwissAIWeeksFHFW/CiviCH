@@ -125,15 +125,18 @@ describe("createOpenAiTransport", () => {
       new TypeError("fetch failed"),
       new TypeError("fetch failed"),
     );
+    // No retry-after on network errors: real backoff, about 0.5 s then 1 s.
     await expect(
-      transportWith(fetchStub)(request, { timeoutMs: 1000 }),
+      transportWith(fetchStub)(request, { timeoutMs: 10_000 }),
     ).rejects.toMatchObject({ code: "apertus_unavailable" });
     expect(calls).toHaveLength(3);
   }, 15_000);
 
-  it("maps a timeout to apertus_timeout", async () => {
+  it("doesn't retry a timeout", async () => {
+    const calls: unknown[] = [];
     const hang = (async (_input: RequestInfo | URL, init?: RequestInit) =>
       new Promise<Response>((_resolve, reject) => {
+        calls.push(init);
         init?.signal?.addEventListener("abort", () =>
           reject(new DOMException("aborted", "AbortError")),
         );
@@ -141,7 +144,78 @@ describe("createOpenAiTransport", () => {
     await expect(
       transportWith(hang)(request, { timeoutMs: 20 }),
     ).rejects.toMatchObject({ code: "apertus_timeout", status: 504 });
-  }, 15_000);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("retries a 500 and reports apertus_error once retries are used up", async () => {
+    const { fetchStub, calls } = stubFetch(
+      json(500, {}),
+      json(500, {}),
+      json(500, {}),
+    );
+    await expect(
+      transportWith(fetchStub)(request, { timeoutMs: 1000 }),
+    ).rejects.toMatchObject({ code: "apertus_error", upstreamStatus: 500 });
+    expect(calls).toHaveLength(3);
+  });
+
+  it("doesn't wait for a retry that would end after the budget", async () => {
+    const tooLate = new Response("{}", {
+      status: 429,
+      headers: { "content-type": "application/json", "retry-after": "5" },
+    });
+    const { fetchStub, calls } = stubFetch(tooLate);
+    const started = Date.now();
+    await expect(
+      transportWith(fetchStub)(request, { timeoutMs: 1000 }),
+    ).rejects.toMatchObject({
+      code: "apertus_unavailable",
+      upstreamStatus: 429,
+    });
+    expect(calls).toHaveLength(1);
+    expect(Date.now() - started).toBeLessThan(500);
+  });
+
+  it("rejects at once with the abort reason when the caller aborts a request", async () => {
+    const controller = new AbortController();
+    const calls: unknown[] = [];
+    const hang = (async (_input: RequestInfo | URL, init?: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => {
+        calls.push(init);
+        init?.signal?.addEventListener("abort", () =>
+          reject(new DOMException("aborted", "AbortError")),
+        );
+        controller.abort();
+      })) as typeof fetch;
+    const started = Date.now();
+    const error = await transportWith(hang)(request, {
+      timeoutMs: 10_000,
+      signal: controller.signal,
+    }).catch((e: unknown) => e);
+    expect(error).toBe(controller.signal.reason);
+    expect(error).toMatchObject({ name: "AbortError" });
+    expect(calls).toHaveLength(1);
+    expect(Date.now() - started).toBeLessThan(500);
+  });
+
+  it("stops waiting for a retry when the caller aborts", async () => {
+    const controller = new AbortController();
+    const slowRetry = new Response("{}", {
+      status: 503,
+      headers: { "content-type": "application/json", "retry-after": "5" },
+    });
+    const { fetchStub, calls } = stubFetch(slowRetry);
+    setTimeout(() => controller.abort(), 20);
+    const started = Date.now();
+    const error = await transportWith(fetchStub)(request, {
+      timeoutMs: 10_000,
+      signal: controller.signal,
+    }).catch((e: unknown) => e);
+    expect(error).toBe(controller.signal.reason);
+    expect(error).toMatchObject({ name: "AbortError" });
+    expect(calls).toHaveLength(1);
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
 
   it("rejects a response that doesn't have the expected shape", async () => {
     const { fetchStub } = stubFetch(json(200, { ...okBody, choices: [] }));

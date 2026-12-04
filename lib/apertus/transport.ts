@@ -1,9 +1,12 @@
 // Co-authored-by: Claude Code <noreply@anthropic.com>
-// One chat-completion request to the OpenAI-compatible Apertus endpoint. The
-// SDK retries network errors, timeouts, 429 and 5xx with exponential backoff;
-// whatever still fails becomes a typed ApertusError. The response is parsed
-// with Zod, not trusted. callTool sits on top of a ChatTransport, so tests
-// and mock mode (#32) can swap this file out without touching the API key.
+// One chat-completion request to the OpenAI-compatible Apertus endpoint,
+// within a time budget. Network errors, 429 and 5xx are retried up to
+// TRANSPORT_RETRIES times with backoff (honouring retry-after) while the
+// budget lasts; a timeout is final, so a slow endpoint surfaces at once as
+// `apertus_timeout`. The caller's AbortSignal cancels the request and any
+// backoff. The response is parsed with Zod, not trusted. callTool sits on top
+// of a ChatTransport, so tests and mock mode (#32) can swap this file out
+// without touching the API key.
 import "server-only";
 import OpenAI, {
   APIConnectionError,
@@ -49,9 +52,16 @@ export const ChatResponseSchema = z.object({
 });
 export type ChatResponse = z.infer<typeof ChatResponseSchema>;
 
+export type ChatTransportOptions = {
+  /** Total budget for this request, retries and backoff included. */
+  timeoutMs: number;
+  /** Cancels the request (e.g. the browser disconnected); rejects with `signal.reason`. */
+  signal?: AbortSignal;
+};
+
 export type ChatTransport = (
   request: ChatRequest,
-  options: { timeoutMs: number },
+  options: ChatTransportOptions,
 ) => Promise<ChatResponse>;
 
 /** Upstream statuses that mean "try again later" once the retries are used up. */
@@ -78,6 +88,44 @@ export function toApertusError(err: unknown): ApertusError {
   return new ApertusError("apertus_error");
 }
 
+/** Network errors, 429 and 5xx are worth another try; timeouts are not. */
+function isRetryable(err: unknown): boolean {
+  if (err instanceof APIConnectionTimeoutError) return false;
+  if (err instanceof APIConnectionError) return true;
+  if (err instanceof APIError && err.status !== undefined) {
+    return err.status === 429 || err.status >= 500;
+  }
+  return false;
+}
+
+/** retry-after(-ms) if the server sent one, else 0.5 s, 1 s, … with jitter. */
+function backoffMs(err: unknown, retry: number): number {
+  const headers = err instanceof APIError ? err.headers : undefined;
+  const ms = Number(headers?.get("retry-after-ms"));
+  if (headers?.has("retry-after-ms") && Number.isFinite(ms) && ms >= 0) {
+    return ms;
+  }
+  const seconds = Number(headers?.get("retry-after"));
+  if (headers?.has("retry-after") && Number.isFinite(seconds) && seconds >= 0) {
+    return seconds * 1000;
+  }
+  return 500 * 2 ** retry * (0.75 + Math.random() * 0.25);
+}
+
+function sleep(ms: number, signal: AbortSignal | undefined): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal?.reason);
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
 export function createOpenAiTransport(config: {
   baseUrl: string;
   apiKey: string;
@@ -87,26 +135,42 @@ export function createOpenAiTransport(config: {
   const client = new OpenAI({
     baseURL: config.baseUrl,
     apiKey: config.apiKey,
-    maxRetries: TRANSPORT_RETRIES,
+    // Retries are ours (below), so a timeout is never retried.
+    maxRetries: 0,
     defaultHeaders: { "User-Agent": USER_AGENT },
     fetch: config.fetch,
   });
 
-  return async (request, { timeoutMs }) => {
-    let raw: unknown;
-    try {
-      raw = await client.chat.completions.create(request, {
-        timeout: timeoutMs,
-      });
-    } catch (err) {
-      throw toApertusError(err);
+  return async (request, { timeoutMs, signal }) => {
+    const deadline = Date.now() + timeoutMs;
+    for (let retry = 0; ; retry++) {
+      signal?.throwIfAborted();
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) throw new ApertusError("apertus_timeout");
+
+      let raw: unknown;
+      try {
+        raw = await client.chat.completions.create(request, {
+          timeout: remaining,
+          signal,
+        });
+      } catch (err) {
+        signal?.throwIfAborted();
+        const error = toApertusError(err);
+        if (!isRetryable(err) || retry >= TRANSPORT_RETRIES) throw error;
+        const wait = backoffMs(err, retry);
+        if (Date.now() + wait >= deadline) throw error;
+        await sleep(wait, signal);
+        continue;
+      }
+
+      const parsed = ChatResponseSchema.safeParse(raw);
+      if (!parsed.success) {
+        throw new ApertusError("apertus_error", {
+          detail: "Unexpected response shape.",
+        });
+      }
+      return parsed.data;
     }
-    const parsed = ChatResponseSchema.safeParse(raw);
-    if (!parsed.success) {
-      throw new ApertusError("apertus_error", {
-        detail: "Unexpected response shape.",
-      });
-    }
-    return parsed.data;
   };
 }

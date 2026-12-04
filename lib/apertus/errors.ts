@@ -34,6 +34,11 @@ export class ApertusError extends Error {
   /** Upstream HTTP status, if there was one. Safe to log. */
   readonly upstreamStatus: number | undefined;
 
+  /**
+   * @param options.detail Appended to `message`, which may be logged. Only
+   *   fixed text or IDs and hashes: never user text, facts, Zod messages,
+   *   model output or upstream bodies (AGENTS.md non-negotiable 2).
+   */
   constructor(
     code: ApertusErrorCode,
     options: { upstreamStatus?: number; detail?: string } = {},

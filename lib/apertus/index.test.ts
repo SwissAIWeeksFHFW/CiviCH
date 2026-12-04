@@ -8,17 +8,39 @@ afterEach(() => {
 });
 
 describe("callTool in mock mode", () => {
-  it("makes no network call and fails with apertus_unavailable until #32 adds recordings", async () => {
+  it("makes no network call and names the missing recording's request hash", async () => {
     vi.stubEnv("CIVICH_MOCK", "1");
+    // Blank → unset, so the mock model id is "mock" whatever the shell has.
+    vi.stubEnv("APERTUS_MODEL", "");
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const { callTool } = await import("./index");
+    const { callTool, MODEL_SETTINGS, requestHash } = await import("./index");
+    const tool = { name: "noop", description: "test", schema: z.object({}) };
+    const messages = [{ role: "user" as const, content: "hi" }];
 
-    await expect(
-      callTool({
-        tool: { name: "noop", description: "test", schema: z.object({}) },
-        messages: [{ role: "user", content: "hi" }],
-      }),
-    ).rejects.toMatchObject({ code: "apertus_unavailable", status: 503 });
+    const error = await callTool({ tool, messages }).catch((e: unknown) => e);
     warn.mockRestore();
+
+    expect(error).toMatchObject({ code: "apertus_unavailable", status: 503 });
+    // The request callTool sends: "$schema" stripped from the parameters.
+    const parameters: Record<string, unknown> = z.toJSONSchema(tool.schema, {
+      io: "input",
+    });
+    delete parameters.$schema;
+    const hash = requestHash({
+      model: "mock",
+      messages,
+      tools: [
+        {
+          type: "function",
+          function: { name: "noop", description: "test", parameters },
+        },
+      ],
+      tool_choice: { type: "function", function: { name: "noop" } },
+      temperature: MODEL_SETTINGS.temperature,
+      seed: MODEL_SETTINGS.seed,
+      max_tokens: MODEL_SETTINGS.maxTokens,
+    });
+    expect(hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(String(error)).toContain(`No recording for request ${hash}`);
   });
 });
