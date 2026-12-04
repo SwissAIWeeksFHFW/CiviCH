@@ -3,6 +3,8 @@
 
 Read this before touching the repo. It is the single source of team conventions; the product plan (linked from the README / team chat, "CiviCH product & team plan v3") is the source of truth for *what* to build. When the two disagree, ask in the team chat instead of guessing.
 
+**System design lives in [`ARCHITECTURE.md`](ARCHITECTURE.md)**: data model and schemas, pipeline stages and stream events, API routes, pack format, run record and replay. Read it before changing any of those; this file keeps only the summary and the team rules.
+
 ## 1. What CiviCH is
 
 A web app for the Swiss AI Weeks hackathon (FHFW, 23 h, team of 4). A resident describes a civic procedure in their own words ("I'm moving from Lausanne to Zürich on 1 March with my dog, a B permit and a car"); CiviCH asks only what it needs, optionally reads their documents, and builds a **plan board**: phased step cards with deadlines, fees, documents, dependencies, and for every card a justification trail back to a quoted official source.
@@ -13,13 +15,7 @@ A web app for the Swiss AI Weeks hackathon (FHFW, 23 h, team of 4). A resident d
 
 > **AI proposes → user confirms → rules decide → Apertus explains → sources prove.**
 
-| Stage | Who | Output |
-|---|---|---|
-| Understand request, record facts, read documents | Apertus (tool calls: `classify_request`, `record_fact`, `extract_fields`) | *Proposed* facts |
-| Confirm | The user, in the UI | Confirmed `Profile` |
-| Pick missing questions, decide which steps apply, lay out the board | Rules engine (`nextQuestions`, `evaluate`, `layout`), pure code | `PlanResult`: deterministic, exactly reproducible |
-| Write personal text per card | Apertus (`explain_steps`, temp 0) | `CardText` with source IDs + quotes |
-| Verify quotes | Code | Unverified claims dropped, card flagged |
+Apertus proposes facts and writes card text; the user confirms facts; a pure rules engine decides which steps apply and lays out the board; code verifies every quote against its source snapshot. Stage-by-stage detail is in [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 **Two tiers, always labelled:**
 - **✓ Rule-checked**: procedure has a pack; structure comes from pack rules + confirmed facts.
@@ -47,7 +43,7 @@ The app is **not scaffolded yet**; this is the intended layout. Each track owns 
 | **D · Knowledge, rules & evaluation** | `packs/`, `lib/engine/`, `eval/`, `fixtures/` | Packs, engine (`nextQuestions`, `evaluate`, `layout`), `fixtures/giulia-plan.json` that UIs build against |
 | **Shared** | `lib/schemas/` (Zod), `docs/`, root config | See rule below |
 
-**`lib/schemas/` change rule:** a schema change is its own small PR (no feature code mixed in), announced in the team chat, and needs approval from **all four** tracks before merge. Core types: `Fact`, `Profile`, `Question`, `Pack`, `Step`, `Rule`, `Source`, `Justification`, `PlanResult`, `CardText`, `RunManifest`, and the stream events `facts_locked`, `pack_loaded`, `rules_evaluated`, `layout_ready`, `card_explained`, `run_record_ready`.
+**`lib/schemas/` change rule:** a schema change is its own small PR (no feature code mixed in), announced in the team chat, and needs approval from **all four** tracks before merge. The types themselves are described in [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 Need a change in another track's folder? Open an issue or ask the owner; if you make it yourself, the owner must review the PR.
 
@@ -224,7 +220,7 @@ Implemented with AI. Reviewed by me.
 - Mock recordings contain no real personal data (use personas).
 
 **Procedure pack authoring** (`packs/<pack-id>/`: YAML pack + `sources/` snapshots; track D owns):
-- Every `fact` has `id`, `type`, `question` and `why`. Every `step` has `id`, `title`, `phase`, `applies_if` (JSONLogic), `after`, `deadline`, `fee`, `office`, `documents`, `subtasks`, `sources`.
+- Follow the pack format in [`ARCHITECTURE.md`](ARCHITECTURE.md); every `fact` carries a `why` (non-negotiable 7).
 - Every step cites ≥ 1 source. Every source has `url`, `fetched`, `snapshot` path and `sha256` of the snapshot file. Snapshots are the plain text as fetched; never edit them (re-fetch and re-hash instead).
 - Figures (fees, deadlines) come from a source, never from memory or the model. If it can't be sourced, the step is left undecidable (⚠ Unverified) or the field is omitted.
 - A pack change gets reviewed by one other dev plus a green `pnpm test` and `pnpm eval`.
