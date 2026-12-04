@@ -78,7 +78,7 @@ export function StepsHeader({
                 key={n.stepId}
                 className="rounded-[16px] border border-border bg-card-done px-4 py-3"
               >
-                <p className="text-[15px] font-semibold text-subtle-foreground line-through decoration-1">
+                <p className="text-label font-semibold text-subtle-foreground line-through decoration-1">
                   {n.title}
                 </p>
                 <p className="text-sm text-muted-foreground">{n.reason}</p>

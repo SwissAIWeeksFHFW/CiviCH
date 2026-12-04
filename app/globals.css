@@ -47,6 +47,8 @@
   --color-arrive-foreground: var(--arrive-foreground);
   --color-success: var(--success);
   --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
   --color-pill: var(--pill);
   --color-card-done: var(--card-done);
   --color-rail: var(--rail);
@@ -124,6 +126,10 @@
   --arrive-foreground: #2559c2; /* Figma #2f6fdb is 4.2:1 on its soft tile */
   --success: #12794a; /* done, "later" phase; 4.9:1 on its soft background */
   --success-soft: #e7f6ed;
+  /* Unverified steps (non-negotiable 8). Not in Figma; 6.2:1 on its soft
+     background. */
+  --warning: #8a4b00;
+  --warning-soft: #fff4dc;
   --pill: #f3f1ed; /* date and fee pills */
   --card-done: #fbfaf8;
   --rail: #cfcbc4; /* outline of open step numbers (decorative) */

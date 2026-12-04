@@ -33,6 +33,12 @@ test("shows Giulia's plan in layout order with moving day", async ({
   await expect(rows.nth(4)).toContainText("Monday, 1 March 2027");
   await expect(rows.nth(5)).toContainText("After you arrive");
   await expect(rows.nth(6)).toContainText("by 15 Mar 2027");
+  // renew_permit could not be checked: said in text, never "next up".
+  await expect(rows.nth(7)).toContainText(
+    "⚠ Unverified · ask Contrôle des habitants de votre nouvelle commune",
+  );
+  await expect(rows.nth(7)).not.toContainText("Next up");
+  await expect(timeline.getByText(/Next up/)).toHaveCount(1);
 });
 
 test("lists the steps that are not needed, with the reason", async ({

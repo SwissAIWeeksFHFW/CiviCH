@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { PlanResultSchema } from "@/lib/schemas";
 import giuliaPlanJson from "@/fixtures/giulia-plan.json";
-import { giuliaSteps } from "./giulia-demo";
+import { giuliaOffices, giuliaSteps } from "./giulia-demo";
 import { buildPlanView, daysBetween, type TimelineStep } from "./plan-view";
 
 const plan = PlanResultSchema.parse(giuliaPlanJson);
@@ -11,6 +11,8 @@ const base = {
   cards: plan.cards,
   steps: giuliaSteps,
   progress: {},
+  evaluation: plan.evaluation,
+  offices: giuliaOffices,
   anchorDate: "2027-03-01",
   today: "2026-12-04",
 };
@@ -26,7 +28,7 @@ describe("buildPlanView", () => {
     expect(view.total).toBe(7);
   });
 
-  it("puts moving day before the first phase dated on or after it", () => {
+  it("puts moving day before the first phase dated on or after it, skipping undated phases", () => {
     const kinds = buildPlanView(base).items.map((i) =>
       i.kind === "step" ? "step" : i.kind === "phase" ? i.id : i.kind,
     );
@@ -59,6 +61,30 @@ describe("buildPlanView", () => {
     expect(view.done).toBe(1);
   });
 
+  it("marks unverified steps with their office and never makes them 'next up'", () => {
+    const steps = stepsOf(buildPlanView(base).items);
+    const permit = steps.find((s) => s.stepId === "renew_permit");
+    expect(permit).toMatchObject({
+      unverified: true,
+      status: "todo",
+      office: giuliaOffices[giuliaSteps.renew_permit?.office ?? ""]?.name,
+    });
+    expect(steps.filter((s) => s.unverified).map((s) => s.stepId)).toEqual([
+      "renew_permit",
+    ]);
+
+    // Everything before it done: next up skips it to the following step.
+    const before = steps.slice(0, steps.indexOf(permit!));
+    const view = buildPlanView({
+      ...base,
+      progress: Object.fromEntries(before.map((s) => [s.stepId, "done"])),
+    });
+    const after = stepsOf(view.items);
+    expect(after.find((s) => s.status === "next")?.stepId).toBe(
+      after[before.length + 1]?.stepId,
+    );
+  });
+
   it("counts days to the due date and flags overdue steps", () => {
     const later = buildPlanView({ ...base, today: "2027-03-20" });
     const register = stepsOf(later.items).find(
@@ -80,7 +106,7 @@ describe("buildPlanView", () => {
   it("gives each phase the range of its due dates", () => {
     const phases = buildPlanView(base).items.filter((i) => i.kind === "phase");
     expect(phases.map((p) => p.kind === "phase" && p.range)).toEqual([
-      { from: "2027-02-23", to: "2027-02-23" },
+      null,
       { from: "2027-03-15", to: "2027-03-16" },
     ]);
   });

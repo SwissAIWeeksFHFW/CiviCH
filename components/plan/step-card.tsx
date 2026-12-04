@@ -1,6 +1,7 @@
 // Co-authored-by: Claude Code <noreply@anthropic.com>
-// Step card v2 (Figma 35:192): To do, Next up and Done. Done and Overdue are
-// said in text, never by colour alone. Expanding the card comes with the
+// Step card v2 (Figma 35:192): To do, Next up and Done, plus Unverified
+// (non-negotiable 8). Done, Overdue and Unverified are said in text, never by
+// colour alone. Expanding the card comes with the
 // expanded card (#112, part 2).
 import calendar from "@/public/icons/calendar.svg";
 import check from "@/public/icons/check.svg";
@@ -23,6 +24,15 @@ function Pill({ children }: { children: React.ReactNode }) {
 }
 
 function StatusBadge({ step }: { step: TimelineStep }) {
+  if (step.unverified && step.status !== "done") {
+    return (
+      <span className="inline-flex rounded-full bg-warning-soft px-2.5 py-[5px] text-[13px] leading-[1.35] font-medium text-warning">
+        {step.office
+          ? format(t.unverified, { office: step.office })
+          : t.unverifiedFallback}
+      </span>
+    );
+  }
   if (step.status === "done") {
     return (
       <span className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-[5px] text-[13px] leading-[1.35] font-medium text-success">
@@ -56,7 +66,7 @@ export function StepCard({ step }: { step: TimelineStep }) {
   return (
     <div
       className={cn(
-        "flex w-full items-start gap-4 rounded-[20px] p-5",
+        "flex w-full items-start gap-4 rounded-panel p-5",
         done
           ? "border border-border bg-card-done"
           : step.status === "next"
@@ -84,7 +94,7 @@ export function StepCard({ step }: { step: TimelineStep }) {
           {step.title}
         </h4>
         {step.summary ? (
-          <p className="text-[15px] leading-[1.35] text-muted-foreground">
+          <p className="text-label leading-[1.35] text-muted-foreground">
             {step.summary}
           </p>
         ) : null}

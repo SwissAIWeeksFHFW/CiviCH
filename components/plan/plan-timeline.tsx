@@ -113,9 +113,9 @@ function MovingDayRow({ day, to }: { day: TimelineMovingDay; to: string }) {
         </span>
       </Rail>
       <div className="min-w-0 flex-1 pb-6">
-        <div className="flex flex-col gap-0.5 rounded-[20px] bg-brand px-5 py-4 leading-[1.4] text-white">
+        <div className="flex flex-col gap-0.5 rounded-panel bg-brand px-5 py-4 leading-[1.4] text-white">
           <h3 className="text-xl font-bold">{t.movingDay}</h3>
-          <p className="text-[15px] font-medium">
+          <p className="text-label font-medium">
             {to
               ? format(t.movingDayDetail, { date, to })
               : format(t.movingDayDetailFallback, { date })}
@@ -132,7 +132,7 @@ function BuildingRow() {
       <Rail line={false}>
         <span className="mt-[22px] size-2.5 shrink-0 rounded-full bg-rail" />
       </Rail>
-      <p className="min-w-0 flex-1 rounded-[20px] border-[1.5px] border-dashed border-rail px-5 py-[18px] text-[15px] leading-[1.4] text-muted-foreground">
+      <p className="min-w-0 flex-1 rounded-panel border-[1.5px] border-dashed border-rail px-5 py-[18px] text-label leading-[1.4] text-muted-foreground">
         {t.building}
       </p>
     </li>

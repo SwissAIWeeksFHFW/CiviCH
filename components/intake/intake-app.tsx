@@ -10,11 +10,13 @@ import { SiteFooter } from "@/app/(main)/_components/site-footer";
 import { SiteHeader } from "@/app/(main)/_components/site-header";
 import {
   giuliaMoveDate,
+  giuliaOffices,
   giuliaPlan,
   giuliaSteps,
   giuliaTo,
 } from "@/components/plan/giulia-demo";
 import { PlanBoard } from "@/components/plan/plan-board";
+import { localToday } from "@/components/plan/plan-format";
 import { messages } from "@/lib/i18n/messages";
 import { AnswerPills, AnswerWidget } from "./answer-widgets";
 import { AssistantMessage, UserBubble } from "./chat-messages";
@@ -142,6 +144,8 @@ export function IntakeApp() {
               cards={giuliaPlan.cards}
               steps={giuliaSteps}
               progress={{}}
+              evaluation={giuliaPlan.evaluation}
+              offices={giuliaOffices}
               anchorDate={giuliaMoveDate}
               today={localToday()}
               to={giuliaTo}
@@ -151,11 +155,4 @@ export function IntakeApp() {
       </div>
     </>
   );
-}
-
-/** Today in the user's time zone as YYYY-MM-DD, for "in N weeks" labels. */
-function localToday(): string {
-  const now = new Date();
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }

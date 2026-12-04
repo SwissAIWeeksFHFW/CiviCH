@@ -66,7 +66,8 @@ function giuliaPack(): Pack {
       },
     ],
     steps: [
-      step("forward_mail", "before_move", [], -6),
+      // No deadline: the Post only says "quatre jours ouvrables" (a subtask).
+      step("forward_mail", "before_move"),
       step("health_insurer", "before_move"),
       step("deregister_morges", "before_move"),
       step("register_lausanne", "after_move", ["deregister_morges"], 14),

@@ -53,3 +53,9 @@ const chf = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
 export function formatFee(fee: NonNullable<StepDetail["fee"]>): string {
   return format(t.fee, { chf: chf.format(fee.chf) });
 }
+
+/** Today in the user's time zone as YYYY-MM-DD, for "in N weeks" labels. */
+export function localToday(now: Date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}

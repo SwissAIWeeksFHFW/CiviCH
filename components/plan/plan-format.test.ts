@@ -6,6 +6,7 @@ import {
   formatLongDay,
   formatRange,
   formatWhen,
+  localToday,
 } from "./plan-format";
 
 describe("plan labels", () => {
@@ -26,6 +27,11 @@ describe("plan labels", () => {
     expect(formatWhen(1)).toBe("tomorrow");
     expect(formatWhen(9)).toBe("in 9 days");
     expect(formatWhen(81)).toBe("in 12 weeks");
+  });
+
+  it("gives today's local calendar date as YYYY-MM-DD", () => {
+    expect(localToday(new Date(2027, 2, 1, 23, 30))).toBe("2027-03-01");
+    expect(localToday(new Date(2026, 11, 4, 0, 5))).toBe("2026-12-04");
   });
 
   it("formats fees in CHF", () => {

@@ -113,6 +113,9 @@ export const messages = {
     nextUp: "Next up",
     nextUpIn: "Next up · {when}",
     overdue: "Overdue · due {date}",
+    /** The engine could not check this step: never guess, name who to ask. */
+    unverified: "⚠ Unverified · ask {office}",
+    unverifiedFallback: "⚠ Unverified · ask the office",
     inDays: "in {n} days",
     inOneDay: "tomorrow",
     today: "today",

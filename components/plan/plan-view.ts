@@ -3,7 +3,14 @@
 // of the vertical timeline (Figma v2, 03 Your plan). Pure: today's date and
 // the user's progress come in as arguments, so the board renders the same
 // for the same input.
-import type { CardText, PlanLayout, Step, StepProgress } from "@/lib/schemas";
+import type {
+  CardText,
+  Evaluation,
+  Office,
+  PlanLayout,
+  Step,
+  StepProgress,
+} from "@/lib/schemas";
 
 /** What the board shows of a pack step; the rule and dependencies stay in the engine. */
 export type StepDetail = Omit<Step, "applies_if" | "after">;
@@ -27,6 +34,13 @@ export type TimelineStep = {
   /** Apertus summary, or null while the card is still being explained. */
   summary: string | null;
   fee: StepDetail["fee"] | null;
+  /**
+   * The engine could not check the rule (verification "unverified"): the card
+   * says so and names the office to ask, and the step is never "next up".
+   */
+  unverified: boolean;
+  /** Name of the step's office, or null if the pack has none for it. */
+  office: string | null;
 };
 
 export type TimelinePhase = {
@@ -54,6 +68,10 @@ export type PlanViewInput = {
   cards: Readonly<Record<string, CardText>>;
   steps: Readonly<Record<string, StepDetail>>;
   progress: Readonly<Record<string, StepProgress>>;
+  /** The engine's decisions, for each step's verification; null before the engine ran. */
+  evaluation: Pick<Evaluation, "decisions"> | null;
+  /** The pack's offices, by id. */
+  offices: Readonly<Record<string, Pick<Office, "name">>>;
   /** The anchor fact's date (move_date), or null when unknown. */
   anchorDate: string | null;
   /** Today as an ISO date (YYYY-MM-DD), in the user's time zone. */
@@ -68,15 +86,29 @@ export function daysBetween(from: string, to: string): number {
 }
 
 export function buildPlanView(input: PlanViewInput): PlanView {
-  const { layout, cards, steps, progress, anchorDate, today } = input;
+  const { layout, cards, steps, progress, evaluation, offices } = input;
+  const { anchorDate, today } = input;
   const nodes = new Map(layout.nodes.map((n) => [n.stepId, n]));
   const title = (id: string) => steps[id]?.title ?? id;
+  const officeName = (id: string) => {
+    const office = steps[id]?.office;
+    return office ? (offices[office]?.name ?? null) : null;
+  };
 
   // Steps in PlanLayout order, never re-sorted (phase by phase).
   const ordered = layout.phases.flatMap((phase, phaseIndex) =>
     phase.stepIds.map((stepId) => ({ stepId, phaseIndex, phase })),
   );
-  const nextId = ordered.find((s) => progress[s.stepId] !== "done")?.stepId;
+  const unverified = new Set(
+    (evaluation?.decisions ?? [])
+      .filter((d) => d.verification === "unverified")
+      .map((d) => d.stepId),
+  );
+  // Next up: the first open step the engine could check. An unverified step
+  // may not apply, so it is never the one we push the user to do first.
+  const nextId = ordered.find(
+    (s) => progress[s.stepId] !== "done" && !unverified.has(s.stepId),
+  )?.stepId;
 
   let number = 0;
   const items: TimelineItem[] = [];
@@ -122,6 +154,8 @@ export function buildPlanView(input: PlanViewInput): PlanView {
         title: title(stepId),
         summary: cards[stepId]?.summary ?? null,
         fee: steps[stepId]?.fee ?? null,
+        unverified: unverified.has(stepId),
+        office: officeName(stepId),
       });
     }
   });
