@@ -15,6 +15,15 @@ export {
   type RuleEvaluation,
 } from "./three-valued";
 export {
+  buildJustification,
+  buildJustifications,
+  type CitableSource,
+  completeJustification,
+  JustificationError,
+  type JustificationDraft,
+  type WrittenJustification,
+} from "./justification";
+export {
   layout,
   LayoutError,
   type LayoutErrorReason,
