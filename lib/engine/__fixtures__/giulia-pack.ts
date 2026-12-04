@@ -1,7 +1,7 @@
 // Co-authored-by: Claude Code <noreply@anthropic.com>
 // Test-only pack carrying the rules behind the Giulia rows in
 // fixtures/giulia-plan.json, so evaluate() can be checked against the plan the
-// UI tracks build against. The real pack lands with #63; the source here is a
+// UI tracks build against. The rules mirror packs/vd-moving/pack.yaml; the source is a
 // placeholder (example.org, zero hash) because this file never reads snapshots.
 import type { Pack } from "@/lib/schemas";
 
@@ -44,9 +44,9 @@ export const giuliaPack: Pack = {
       options: ["B", "C", "L", "none"],
     },
     {
-      id: "permit_valid_until",
-      type: "date",
-      question: "Until when is your permit valid?",
+      id: "permit_expires_soon",
+      type: "boolean",
+      question: "Does your permit expire within 3 months?",
       why: "A permit expiring soon is renewed with your new address.",
     },
     {
@@ -95,10 +95,7 @@ export const giuliaPack: Pack = {
       id: "deregister_morges",
       title: "Deregister from your old commune",
       phase: "before",
-      // Only needed when the two communes differ.
-      applies_if: {
-        "!=": [{ var: "from_municipality" }, { var: "to_municipality" }],
-      },
+      applies_if: { "==": [{ var: "from_municipality" }, "Morges"] },
       after: [],
       office: "old_commune",
       documents: [],
@@ -109,7 +106,7 @@ export const giuliaPack: Pack = {
       id: "register_lausanne",
       title: "Register in your new commune",
       phase: "after",
-      applies_if: true,
+      applies_if: { "==": [{ var: "to_municipality" }, "Lausanne"] },
       after: ["deregister_morges"],
       office: "new_commune",
       documents: [],
@@ -125,7 +122,7 @@ export const giuliaPack: Pack = {
       applies_if: {
         and: [
           { in: [{ var: "permit" }, ["B", "L"]] },
-          { "<=": [{ var: "permit_valid_until" }, "2027-06-01"] },
+          { "==": [{ var: "permit_expires_soon" }, true] },
         ],
       },
       after: [],
@@ -149,7 +146,12 @@ export const giuliaPack: Pack = {
       id: "register_dog",
       title: "Register your dog",
       phase: "after",
-      applies_if: { "==": [{ var: "has_dog" }, true] },
+      applies_if: {
+        and: [
+          { "==": [{ var: "has_dog" }, true] },
+          { "==": [{ var: "to_municipality" }, "Lausanne"] },
+        ],
+      },
       after: [],
       office: "new_commune",
       documents: [],
