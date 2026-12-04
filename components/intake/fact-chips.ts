@@ -2,7 +2,7 @@
 // Confirmed facts → chips for the "What I know about you" card (Figma v2
 // 38:615). Labels come from the catalogue and the questions' option labels,
 // never from model output.
-import { isAnswered } from "@/lib/facts";
+import { answeredFacts } from "@/lib/facts";
 import type { Fact, Question } from "@/lib/schemas";
 import { format } from "@/lib/i18n/format";
 import { locale, messages } from "@/lib/i18n/messages";
@@ -50,15 +50,19 @@ function chipLabel(fact: Fact, questions: readonly Question[]): string | null {
 /**
  * Only answered facts are shown; the route is one "From → To" chip.
  *
- * Answered means `isAnswered`: confirmed and with a value. Filtering on
- * `confirmed` alone let a null value through, and the route chip stringifies
- * its two values, so a half-known route rendered as "Morges → null".
+ * Answered means `answeredFacts`: confirmed, with a value, and last-wins per
+ * id. Filtering on `confirmed` alone let a null value through, and the route
+ * chip stringifies its two values, so a half-known route rendered as
+ * "Morges → null".
+ *
+ * The chips read the same map `nextQuestion` does, so a corrected or cleared
+ * fact cannot leave a chip on screen for a question that is being asked again.
  */
 export function factChips(
   facts: readonly Fact[],
   questions: readonly Question[] = [],
 ): FactChip[] {
-  const answered = facts.filter(isAnswered);
+  const answered = [...answeredFacts(facts).values()];
   const from = answered.find((f) => f.id === "from_municipality");
   const to = answered.find((f) => f.id === "to_municipality");
   const chips: FactChip[] = [];

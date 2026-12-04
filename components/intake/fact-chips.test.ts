@@ -9,6 +9,14 @@ import { factChips } from "./fact-chips";
 const questions = z.array(QuestionSchema).parse(questionsJson);
 const giulia = z.array(FactSchema).parse(giuliaPlan.manifest.facts);
 
+/** A user-confirmed fact, which is the only kind a chip may show. */
+const answered = (id: string, value: Fact["value"]): Fact => ({
+  id,
+  value,
+  source: "user",
+  confirmed: true,
+});
+
 describe("factChips", () => {
   it("renders Giulia's facts like the Figma card", () => {
     expect(factChips(giulia, questions).map((c) => c.label)).toEqual([
@@ -54,13 +62,6 @@ describe("factChips", () => {
 });
 
 describe("factChips: what counts as answered (#125)", () => {
-  const answered = (id: string, value: Fact["value"]): Fact => ({
-    id,
-    value,
-    source: "user",
-    confirmed: true,
-  });
-
   it("renders no chip for a fact with no value", () => {
     expect(factChips([answered("has_car", null)], questions)).toEqual([]);
   });
@@ -100,5 +101,40 @@ describe("factChips: what counts as answered (#125)", () => {
     );
 
     expect(chips.map((c) => c.label)).toEqual(["Morges → Lausanne"]);
+  });
+});
+
+describe("factChips: a fact id that repeats", () => {
+  // The chips and the questions have to agree on what is answered: a chip for
+  // a question that is being asked again is worse than no chip (#133 review).
+  it("drops the chip when a correction clears the value", () => {
+    const chips = factChips(
+      [answered("has_dog", true), answered("has_dog", null)],
+      questions,
+    );
+
+    expect(chips).toEqual([]);
+  });
+
+  it("shows one chip, the corrected one, when the value changes", () => {
+    const chips = factChips(
+      [answered("has_dog", true), answered("has_dog", false)],
+      questions,
+    );
+
+    expect(chips.map((c) => c.label)).toEqual(["No dog"]);
+  });
+
+  it("drops the route when one commune is corrected away", () => {
+    const chips = factChips(
+      [
+        answered("from_municipality", "Morges"),
+        answered("to_municipality", "Lausanne"),
+        answered("to_municipality", null),
+      ],
+      questions,
+    );
+
+    expect(chips.map((c) => c.label)).toEqual(["Morges"]);
   });
 });
