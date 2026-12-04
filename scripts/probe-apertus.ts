@@ -22,6 +22,9 @@ import { z } from "zod";
 const USER_AGENT = "civich-probe/0.1";
 const TEXT_LIMIT = 200;
 const REPEATS = 5;
+// Per request; matches the 1024 px image budget. A hung call becomes an
+// error row instead of stalling the run, so partial results still print.
+const REQUEST_TIMEOUT_MS = 60_000;
 const SAFE_HEADER = /^(x-ratelimit|retry-after|x-request-id)/i;
 
 // --- configuration --------------------------------------------------------
@@ -116,12 +119,26 @@ async function request(
 ): Promise<CallResult> {
   callCount += 1;
   const started = performance.now();
-  const response = await fetch(`${BASE_URL}${path}`, {
-    method: init.method,
-    headers: headers(),
-    body: init.body ? JSON.stringify(init.body) : undefined,
-  });
-  const text = await response.text();
+  let response: Response;
+  let text: string;
+  try {
+    response = await fetch(`${BASE_URL}${path}`, {
+      method: init.method,
+      headers: headers(),
+      body: init.body ? JSON.stringify(init.body) : undefined,
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+    text = await response.text();
+  } catch (error) {
+    // Status 0 = no HTTP response (timeout or network error).
+    return {
+      status: 0,
+      ms: Math.round(performance.now() - started),
+      body: { error: { type: failureType(error) } },
+      headers: new Headers(),
+      chat: null,
+    };
+  }
   const ms = Math.round(performance.now() - started);
   let body: unknown = null;
   try {
@@ -152,8 +169,22 @@ function chat(body: object, category: Category = "other") {
   );
 }
 
+function failureType(error: unknown): string {
+  return error instanceof Error && error.name === "TimeoutError"
+    ? "timeout"
+    : "network";
+}
+
 /** Time to first content/tool delta in a streamed response. */
 async function timeToFirstToken(body: object): Promise<string> {
+  try {
+    return await streamTimeToFirstToken(body);
+  } catch (error) {
+    return `no response (${failureType(error)})`;
+  }
+}
+
+async function streamTimeToFirstToken(body: object): Promise<string> {
   callCount += 1;
   const started = performance.now();
   const response = await fetch(`${BASE_URL}/chat/completions`, {
@@ -165,6 +196,7 @@ async function timeToFirstToken(body: object): Promise<string> {
       stream: true,
       ...body,
     }),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
   if (!response.ok || !response.body) {
     await response.body?.cancel();
@@ -214,6 +246,8 @@ function short(text: string | null | undefined): string {
 
 function errorSummary(result: CallResult): string {
   const parsed = ErrorBody.safeParse(result.body);
+  if (result.status === 0)
+    return `no response (${parsed.success ? parsed.data.error.type : "network"})`;
   const parts = [`HTTP ${result.status}`];
   if (parsed.success) {
     if (parsed.data.error.code != null)
@@ -399,9 +433,9 @@ function toolVerdict(result: CallResult): string {
       .object({ fact_id: z.enum(["move_date", "has_dog"]), value: z.string() })
       .strict()
       .safeParse(args).success;
-    return valid ? "supported (valid args)" : "supported (args fail schema)";
+    return valid ? "supported (valid args)" : "invalid (args fail schema)";
   } catch {
-    return "supported (args not JSON)";
+    return "invalid (args not JSON)";
   }
 }
 
@@ -434,6 +468,10 @@ async function main() {
   } catch (error) {
     const name = error instanceof Error ? error.name : "Error";
     console.error(`probe aborted: endpoint unreachable (${name})`);
+    process.exit(1);
+  }
+  if (models.status === 0) {
+    console.error(`probe aborted: endpoint ${errorSummary(models)}`);
     process.exit(1);
   }
   if (models.status === 401 || models.status === 403) {
@@ -535,11 +573,18 @@ async function main() {
     { ...TOOL_BODY, tools: [RECORD_FACT, ASK_OFFICE] },
     "tool",
   );
+  // "supported" only when the args parse and match the schema.
+  const toolModes = [forced, required, auto, twoTools].map(toolVerdict);
+  const forcedKind = toolModes[0]?.split(" ")[0] ?? "?";
   row(
     "4",
     "Tool calling",
-    toolVerdict(forced).split(" ")[0] ?? "?",
-    `forced: ${toolVerdict(forced)}; required: ${toolVerdict(required)}; auto: ${toolVerdict(auto)}; 2 tools forced: ${toolVerdict(twoTools)}`,
+    forcedKind !== "supported"
+      ? forcedKind
+      : toolModes.every((v) => v.startsWith("supported"))
+        ? "supported"
+        : "partial",
+    `forced: ${toolModes[0]}; required: ${toolModes[1]}; auto: ${toolModes[2]}; 2 tools forced: ${toolModes[3]}`,
   );
   detail("4. Tool calling", [
     `forced: ${outcome(forced)}`,
@@ -699,7 +744,11 @@ async function main() {
   row(
     "8",
     "Thinking mode",
-    reasoningMarker(text) === "none" ? "off by default" : "on",
+    !text.chat
+      ? "error"
+      : reasoningMarker(text) === "none"
+        ? "off by default"
+        : "on",
     thinkingNotes,
   );
   detail("8. Thinking", thinkingLines);
@@ -711,14 +760,29 @@ async function main() {
     ([category, values]) =>
       `${category}: n=${values.length}, p50=${percentile(values, 50)} ms, p95=${percentile(values, 95)} ms, max=${Math.max(...values)} ms`,
   );
-  const p95 = (c: Category) => percentile(latencies.get(c) ?? [], 95);
-  const withinBudget =
-    p95("text") < 20_000 && p95("tool") < 20_000 && p95("image-1024") < 60_000;
+  // Only successful calls are sampled; a missing category means no data,
+  // never "within budget".
+  const p95 = (c: Category) => {
+    const values = latencies.get(c) ?? [];
+    return values.length > 0 ? percentile(values, 95) : null;
+  };
+  const budgets: [Category, number][] = [
+    ["text", 20_000],
+    ["tool", 20_000],
+    ["image-1024", 60_000],
+  ];
+  const measured = budgets.map(([c, limit]) => [c, p95(c), limit] as const);
+  const latencyVerdict = measured.some(([, v]) => v === null)
+    ? "incomplete"
+    : measured.every(([, v, limit]) => v !== null && v < limit)
+      ? "within budget"
+      : "over budget";
+  const fmt = (v: number | null) => (v === null ? "no data" : `${v} ms`);
   row(
     "9",
     "Latency",
-    withinBudget ? "within budget" : "over budget",
-    `p95 text ${p95("text")} ms, tool ${p95("tool")} ms, image-1024 ${p95("image-1024")} ms; TTFT text ${ttftText}`,
+    latencyVerdict,
+    `p95 text ${fmt(p95("text"))}, tool ${fmt(p95("tool"))}, image-1024 ${fmt(p95("image-1024"))}; TTFT text ${ttftText}`,
   );
   detail("9. Latency", [
     ...latencyLines,
@@ -762,7 +826,11 @@ async function main() {
   row(
     "11",
     "Rate limits",
-    statuses["429"] ? "throttled in burst" : "burst ok",
+    statuses["429"]
+      ? "throttled in burst"
+      : statuses["200"] === burst.length
+        ? "burst ok"
+        : "error",
     `10 concurrent: ${JSON.stringify(statuses)}; headers: ${limitHeaders.join(", ") || "none"}`,
   );
   detail("11. Rate limits", [

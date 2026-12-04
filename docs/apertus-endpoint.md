@@ -148,7 +148,7 @@ node --env-file=.env.local --experimental-strip-types \
 # or in CI: Actions → CI → Run workflow → live = true
 ```
 
-The report goes to the job summary and log. It prints status codes, error codes, truncated model text and rate-limit headers only; never the key. It skips when `CIVICH_MOCK=1` and is not part of `pnpm test`.
+The report goes to the job summary and log. It prints status codes, error codes, truncated model text and rate-limit headers only; never the key. It skips when `CIVICH_MOCK=1` and is not part of `pnpm test`. Each request times out after 60 s; a failed or timed-out call makes its row `error`/`fail` (never a pass) and the run continues, so partial results still print.
 
 ## Open points
 
