@@ -1,9 +1,11 @@
+// Co-authored-by: Claude Code <noreply@anthropic.com>
 import { describe, expect, it } from "vitest";
 import giuliaPlanJson from "@/fixtures/giulia-plan.json";
 import { type Fact, PlanResultSchema, QuestionSchema } from "@/lib/schemas";
 import { z } from "zod";
 import { cascadePack } from "./__fixtures__/cascade-pack";
 import { giuliaPack } from "./__fixtures__/giulia-pack";
+import { loadPack } from "./load-pack";
 import { nextQuestions } from "./next-questions";
 
 const giuliaPlan = PlanResultSchema.parse(giuliaPlanJson);
@@ -190,5 +192,45 @@ describe("nextQuestions: what a Question carries", () => {
     expect(
       z.array(QuestionSchema).safeParse(nextQuestions(giuliaPack, [])).success,
     ).toBe(true);
+  });
+});
+
+describe("nextQuestions: the real vd-moving pack", async () => {
+  const { pack: vdMoving } = await loadPack("vd-moving");
+
+  it("never asks a fact no rule reads (nationality)", () => {
+    expect(vdMoving.facts.map((f) => f.id)).toContain("nationality");
+    expect(askedIds(vdMoving, [])).not.toContain("nationality");
+  });
+
+  it("leaves only permit_expires_soon open for Giulia's fixture facts", () => {
+    expect(askedIds(vdMoving, giuliaFacts)).toEqual(["permit_expires_soon"]);
+  });
+
+  it("returns an empty list once Giulia's permit expiry is known", () => {
+    const complete = [...giuliaFacts, fact("permit_expires_soon", false)];
+    expect(nextQuestions(vdMoving, complete)).toEqual([]);
+  });
+
+  it("carries each pack fact's wording, why and options", () => {
+    for (const question of nextQuestions(vdMoving, [])) {
+      const packFact = vdMoving.facts.find((f) => f.id === question.factId);
+      expect(question.text).toBe(packFact?.question);
+      expect(question.why).toBe(packFact?.why);
+      expect(question.options).toEqual(
+        packFact?.options?.map((o) => ({ value: o, label: o })),
+      );
+    }
+  });
+});
+
+describe("nextQuestions: corrected facts", () => {
+  it("lets a later entry for the same fact win", () => {
+    expect(
+      askedIds(cascadePack, [fact("has_car", true), fact("has_car", null)]),
+    ).toContain("has_car");
+    expect(
+      askedIds(cascadePack, [fact("has_car", null), fact("has_car", true)]),
+    ).not.toContain("has_car");
   });
 });
