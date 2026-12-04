@@ -1,0 +1,98 @@
+# Co-authored-by: Claude Code <noreply@anthropic.com>
+# CI for every pull request and every push to main.
+# Default jobs run in mock mode (CIVICH_MOCK=1) and never read APERTUS_KEY.
+# The live-Apertus job only runs when started by hand with "live" ticked.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      live:
+        description: "Also run the live-Apertus job (uses the APERTUS_KEY secret)"
+        type: boolean
+        default: false
+
+# A new push to the same PR or branch cancels the run still in progress.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CIVICH_MOCK: "1"
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  check:
+    name: Lint, typecheck and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # pnpm version comes from package.json "packageManager".
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: lts/*
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check formatting
+        run: pnpm format:check
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Unit tests
+        run: pnpm test
+
+  live-apertus:
+    name: Live Apertus (manual)
+    if: github.event_name == 'workflow_dispatch' && inputs.live
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CIVICH_MOCK: "0"
+      # The only place the secret is read. Never echo it or pass it to a
+      # command that prints its environment.
+      APERTUS_API_KEY: ${{ secrets.APERTUS_KEY }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: lts/*
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check the key is configured
+        run: |
+          if [ -z "$APERTUS_API_KEY" ]; then
+            echo "::error::Repository secret APERTUS_KEY is not set"
+            exit 1
+          fi
+
+      # Live checks against the hosted API are added with the Apertus client
+      # (#29, #31). Until then this job runs the unit tests with the key present.
+      - name: Unit tests (live mode)
+        run: pnpm test
