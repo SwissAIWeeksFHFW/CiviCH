@@ -3,7 +3,7 @@
   "pack": {
     "id": "vd-moving",
     "version": "0.1.0",
-    "sha256": "7c008f6b09cdba318dbdad3532fda80a596bbf13411d581c889e32a6ead54ca0"
+    "sha256": "def14445d75f7070846d3e26b1395da3349a6d808da58e9b8ef5d8e4b2a41d2b"
   },
   "evaluation": {
     "decisions": [
@@ -42,13 +42,11 @@
           "rule": {
             "id": "deregister_morges.applies_if",
             "expr": {
-              "!=": [
+              "==": [
                 {
                   "var": "from_municipality"
                 },
-                {
-                  "var": "to_municipality"
-                }
+                "Morges"
               ]
             }
           },
@@ -57,12 +55,6 @@
             {
               "id": "from_municipality",
               "value": "Morges",
-              "source": "user",
-              "confirmed": true
-            },
-            {
-              "id": "to_municipality",
-              "value": "Lausanne",
               "source": "user",
               "confirmed": true
             }
@@ -77,10 +69,24 @@
         "trace": {
           "rule": {
             "id": "register_lausanne.applies_if",
-            "expr": true
+            "expr": {
+              "==": [
+                {
+                  "var": "to_municipality"
+                },
+                "Lausanne"
+              ]
+            }
           },
           "result": true,
-          "factsUsed": [],
+          "factsUsed": [
+            {
+              "id": "to_municipality",
+              "value": "Lausanne",
+              "source": "user",
+              "confirmed": true
+            }
+          ],
           "missing": []
         },
         "verification": "rule_checked"
@@ -102,11 +108,11 @@
                   ]
                 },
                 {
-                  "<=": [
+                  "==": [
                     {
-                      "var": "permit_valid_until"
+                      "var": "permit_expires_soon"
                     },
-                    "2027-06-01"
+                    true
                   ]
                 }
               ]
@@ -121,7 +127,7 @@
               "confirmed": true
             }
           ],
-          "missing": ["permit_valid_until"]
+          "missing": ["permit_expires_soon"]
         },
         "verification": "unverified"
       },
@@ -160,11 +166,23 @@
           "rule": {
             "id": "register_dog.applies_if",
             "expr": {
-              "==": [
+              "and": [
                 {
-                  "var": "has_dog"
+                  "==": [
+                    {
+                      "var": "has_dog"
+                    },
+                    true
+                  ]
                 },
-                true
+                {
+                  "==": [
+                    {
+                      "var": "to_municipality"
+                    },
+                    "Lausanne"
+                  ]
+                }
               ]
             }
           },
@@ -173,6 +191,12 @@
             {
               "id": "has_dog",
               "value": true,
+              "source": "user",
+              "confirmed": true
+            },
+            {
+              "id": "to_municipality",
+              "value": "Lausanne",
               "source": "user",
               "confirmed": true
             }
@@ -383,17 +407,11 @@
             "value": "Morges",
             "source": "user",
             "confirmed": true
-          },
-          {
-            "id": "to_municipality",
-            "value": "Lausanne",
-            "source": "user",
-            "confirmed": true
           }
         ],
         "rule": {
           "id": "deregister_morges.applies_if",
-          "expr": "{\"!=\":[{\"var\":\"from_municipality\"},{\"var\":\"to_municipality\"}]}",
+          "expr": "{\"==\":[{\"var\":\"from_municipality\"},\"Morges\"]}",
           "result": true
         },
         "evidence": [
@@ -426,10 +444,17 @@
       "summary": "Register in Lausanne within 14 days of arriving, by 15 March.",
       "why": {
         "step_id": "register_lausanne",
-        "facts_used": [],
+        "facts_used": [
+          {
+            "id": "to_municipality",
+            "value": "Lausanne",
+            "source": "user",
+            "confirmed": true
+          }
+        ],
         "rule": {
           "id": "register_lausanne.applies_if",
-          "expr": "true",
+          "expr": "{\"==\":[{\"var\":\"to_municipality\"},\"Lausanne\"]}",
           "result": true
         },
         "evidence": [
@@ -472,7 +497,7 @@
         ],
         "rule": {
           "id": "renew_permit.applies_if",
-          "expr": "{\"and\":[{\"in\":[{\"var\":\"permit\"},[\"B\",\"L\"]]},{\"<=\":[{\"var\":\"permit_valid_until\"},\"2027-06-01\"]}]}",
+          "expr": "{\"and\":[{\"in\":[{\"var\":\"permit\"},[\"B\",\"L\"]]},{\"==\":[{\"var\":\"permit_expires_soon\"},true]}]}",
           "result": null
         },
         "evidence": [
@@ -486,7 +511,7 @@
         "conclusion": "We don't know when your B permit expires. If it must be renewed within 3 months, you register at the counter instead of online.",
         "conclusion_by": "apertus",
         "quotes_verified": true,
-        "missing": ["permit_valid_until"]
+        "missing": ["permit_expires_soon"]
       },
       "tips": [],
       "flags": {
@@ -549,11 +574,17 @@
             "value": true,
             "source": "user",
             "confirmed": true
+          },
+          {
+            "id": "to_municipality",
+            "value": "Lausanne",
+            "source": "user",
+            "confirmed": true
           }
         ],
         "rule": {
           "id": "register_dog.applies_if",
-          "expr": "{\"==\":[{\"var\":\"has_dog\"},true]}",
+          "expr": "{\"and\":[{\"==\":[{\"var\":\"has_dog\"},true]},{\"==\":[{\"var\":\"to_municipality\"},\"Lausanne\"]}]}",
           "result": true
         },
         "evidence": [
@@ -610,7 +641,7 @@
     "pack": {
       "id": "vd-moving",
       "version": "0.1.0",
-      "sha256": "7c008f6b09cdba318dbdad3532fda80a596bbf13411d581c889e32a6ead54ca0"
+      "sha256": "def14445d75f7070846d3e26b1395da3349a6d808da58e9b8ef5d8e4b2a41d2b"
     },
     "sources": [
       {

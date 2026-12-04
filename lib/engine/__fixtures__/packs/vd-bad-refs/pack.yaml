@@ -1,0 +1,90 @@
+# Test-only pack: valid against PackSchema, broken on every cross-reference the
+# loader checks. One pack so a single load reports the whole list.
+id: vd-bad-refs
+version: 0.1.0
+title: Pack with broken references
+anchor: not_a_fact
+
+phases:
+  - id: before
+    label: Before you move
+  - id: after
+    label: After you move
+
+facts:
+  - id: move_date
+    type: date
+    question: When do you move?
+    why: Deadlines are counted from your moving date.
+  - id: move_date
+    type: date
+    question: Duplicate fact id.
+    why: Duplicate ids must be reported.
+  - id: transport
+    type: choice
+    question: How do you move?
+    why: A choice fact with no options cannot be asked.
+
+steps:
+  - id: unknown_phase
+    title: Step in a phase that does not exist
+    phase: during
+    applies_if: true
+    after: []
+    office: population_office
+    documents: []
+    subtasks: []
+    sources: []
+  - id: unknown_refs
+    title: Step with an unknown office, source and fact
+    phase: after
+    applies_if:
+      "==": [{ var: has_cat }, true]
+    after: [no_such_step]
+    deadline:
+      relative_to: transport
+      days: 3
+    office: cantonal_office
+    documents: []
+    subtasks: []
+    sources: [no_such_source]
+  - id: cycle_a
+    title: First half of a cycle
+    phase: after
+    applies_if: true
+    after: [cycle_b]
+    office: population_office
+    documents: []
+    subtasks: []
+    sources: []
+  - id: cycle_b
+    title: Second half of a cycle
+    phase: after
+    applies_if: true
+    after: [cycle_a]
+    office: population_office
+    documents: []
+    subtasks: []
+    sources: []
+  - id: too_early
+    title: Step depending on a later phase
+    phase: before
+    applies_if: true
+    after: [cycle_a]
+    office: population_office
+    documents: []
+    subtasks: []
+    sources: []
+
+offices:
+  population_office:
+    name: Example population office
+
+sources:
+  - id: example_arrival
+    title: Example arrival page
+    publisher: Example publisher
+    url: https://example.org/arrival
+    fetched: "2026-12-04"
+    snapshot: sources/arrivee.txt
+    sha256: 1a32fff2b3206c725bb570850fb1cfc5c9990ec0ab651600281519db27063a0b

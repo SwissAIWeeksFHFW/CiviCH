@@ -1,0 +1,6 @@
+id: vd-bad-yaml
+version: 0.1.0
+title: "unterminated quote
+phases:
+  - id: before
+   label: wrong indentation
