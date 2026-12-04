@@ -42,3 +42,25 @@ Choices made where the sources disagree or say nothing:
 - **No fee** for registering in Lausanne or renewing a permit: Lausanne's pages give none, and Morges's fee table applies to Morges. **No deadline** for the health insurer or the school. **No deadline** for mail forwarding either: the Post asks for "quatre jours ouvrables", which a calendar-day deadline cannot express. It is listed as a subtask instead.
 - **Permit renewal** applies to B and L permits that expire within 3 months (`permit_expires_soon`), from `vd-edemenagement`.
 - **AMICUS:** the page carries a dated maintenance notice. Refresh it before the demo if its hash causes churn.
+
+## Reporting a content error
+
+A wrong fee, deadline, document, office or quote is reported with the
+**Content error report** form
+(`.github/ISSUE_TEMPLATE/content_error.yml`), which lands labelled
+`type:bug` + `area:knowledge-rules`. The board's "Report an error" button on a
+card (#91) opens that form pre-filled from the query string; the field ids
+double as the parameter names:
+
+| Parameter | Value |
+|---|---|
+| `pack` | pack id, e.g. `vd-moving` |
+| `pack-version` | the pack `version` the plan ran on |
+| `step` | step id, e.g. `register_lausanne` |
+| `field` | which part is wrong: deadline, fee, document, office, subtask, quote |
+| `source` | the source id quoted under "How we know" |
+| `problem`, `suggestion`, `context` | free text, optional for the last two |
+
+Only `input` and `textarea` fields can be pre-filled this way, which is why
+the form has no dropdowns or checkboxes. Fixing a report means re-fetching the
+source and re-hashing it, never editing a snapshot by hand.
