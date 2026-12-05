@@ -151,6 +151,48 @@ test("the nationality question can be answered from the keyboard", async ({
   await expect(chat.getByText(/That's all I need for now/)).toBeVisible();
 });
 
+test("Giulia's sentence goes through the recorded intake (#44)", async ({
+  page,
+}) => {
+  // Same text as scripts/record-giulia-intake.ts: fixtures/apertus/ holds
+  // the model's answers for it, so mock mode replays the real intake.
+  await page.goto("/");
+  const input = page.getByLabel("Describe what you need to do");
+  await input.fill(
+    "I'm moving from Morges to Lausanne on 1 March with my dog, a B permit and a car",
+  );
+  await input.press("Enter");
+  const chat = page.getByRole("region", { name: "Conversation" });
+
+  await expect(chat.getByText(/You are moving from Morges/)).toBeVisible();
+  await expect(chat.getByText(/This is the demo/)).toHaveCount(0);
+  await chat.getByRole("button", { name: "Yes" }).click();
+  const facts = chat.getByRole("region", { name: "What I know about you" });
+  await expect(facts.getByRole("listitem")).toHaveText([
+    "Morges → Lausanne",
+    "1 March 2027",
+    /^B( permit)?$/, // "B" until #161 labels proposed choices
+    "Car",
+    "Dog",
+  ]);
+
+  await chat
+    .getByRole("group", {
+      name: "Does your residence permit expire within the next 3 months?",
+    })
+    .getByRole("button", { name: "No" })
+    .click();
+
+  // A typed answer: replayed record_fact, confirmed with Yes.
+  await chat.getByLabel("Your answer").fill("No, no children");
+  await chat.getByRole("button", { name: "Send" }).click();
+  await expect(chat.getByText(/I understood: .*Is that right\?/)).toBeVisible();
+  await chat.getByRole("button", { name: "Yes" }).last().click();
+
+  await expect(chat.getByText(/That's all I need for now/)).toBeVisible();
+  await expect(facts.getByRole("listitem").last()).toHaveText("No children");
+});
+
 test("a picked procedure asks the engine's questions in English", async ({
   page,
 }) => {
