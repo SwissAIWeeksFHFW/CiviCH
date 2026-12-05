@@ -273,33 +273,60 @@ function onResponse(
         phase: "confirm",
         packId: r.procedure.packId,
         proposed: r.proposedFacts,
-        entries: push(state, {
-          role: "assistant",
-          text: r.procedure.restatement,
-          ask: { kind: "restatement" },
-        }),
+        entries: push(
+          state,
+          // Apertus's note on what it left out, e.g. a commune in another
+          // canton, comes before the restatement the user confirms.
+          ...(r.clarify
+            ? [{ role: "assistant" as const, text: r.clarify }]
+            : []),
+          {
+            role: "assistant",
+            text: r.procedure.restatement,
+            ask: { kind: "restatement" },
+          },
+        ),
       };
 
     case "read": {
       const proposal = r.proposedFacts.find((f) => f.id === answering?.factId);
       if (!proposal || !answering) {
+        // Apertus's own reply to what the user said. It already asks again,
+        // so the answer widget goes right under it.
         return {
           ...base,
           questions: state.questions,
           phase: "asking",
-          entries: push(state, ...reask(t.couldNotRead, answering)),
+          entries: push(
+            state,
+            ...(r.clarify && answering
+              ? [
+                  {
+                    role: "assistant" as const,
+                    text: r.clarify,
+                    ask: { kind: "question" as const, question: answering },
+                  },
+                ]
+              : reask(t.couldNotRead, answering)),
+          ),
         };
       }
+      // The asked fact first, then anything else stated in the same answer.
+      const proposals = [
+        proposal,
+        ...r.proposedFacts.filter((f) => f !== proposal),
+      ];
+      const chips = factChips(
+        proposals.map((f) => ({ ...f, confirmed: true })),
+        remember(state.seen, [answering]),
+      );
       const label =
-        factChips(
-          [{ ...proposal, confirmed: true }],
-          remember(state.seen, [answering]),
-        )[0]?.label ?? String(proposal.value);
+        chips.map((c) => c.label).join(", ") || String(proposal.value);
       return {
         ...base,
         questions: state.questions,
         phase: "understood",
-        proposed: [proposal],
+        proposed: proposals,
         entries: push(state, {
           role: "assistant",
           text: format(t.understood, { answer: label }),
@@ -481,10 +508,10 @@ export function intakeReducer(
     case "confirm": {
       if (state.phase === "understood") {
         // Non-negotiable 3: a typed answer becomes a fact only on this Yes.
-        const [proposal] = state.proposed;
-        if (!proposal) return state;
-        const fact: ConfirmedFact = { ...proposal, confirmed: true };
-        const facts = withFact(state.facts, fact);
+        if (state.proposed.length === 0) return state;
+        const facts = state.proposed
+          .map((f): ConfirmedFact => ({ ...f, confirmed: true }))
+          .reduce(withFact, state.facts);
         return withRequest(
           {
             ...state,
