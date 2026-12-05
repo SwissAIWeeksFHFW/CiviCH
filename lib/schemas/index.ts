@@ -15,3 +15,4 @@ export * from "./plan";
 export * from "./profile";
 export * from "./question";
 export * from "./run-manifest";
+export * from "./commune";

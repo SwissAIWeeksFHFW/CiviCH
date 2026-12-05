@@ -96,6 +96,8 @@ function applyEvent(state: PlanStreamState, e: PlanEvent): PlanStreamState {
       return { ...state, status: "failed", failure: e.code };
     case "pack_loaded":
     case "run_record_ready":
+    // Shown on the board with #186.
+    case "commune_steps":
       return state;
   }
 }
