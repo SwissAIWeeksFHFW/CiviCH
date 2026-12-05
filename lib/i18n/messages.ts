@@ -61,6 +61,27 @@ export const messages = {
     demoNoUpdate:
       "Thanks. In this demo I can't update facts from your words yet, so here is what I understood again.",
     done: "That's all I need for now. Your steps will appear on the right.",
+    thinking: "Thinking…",
+    clarify:
+      "I'm not sure which procedure you mean. Could you tell me a bit more?",
+    noPack:
+      "I don't have checked rules for this procedure yet, so I can't build your steps for it.",
+    begin:
+      "Let's start. A few questions, so I only show the steps that apply to you.",
+    typedOffline:
+      "In demo mode I can't read typed answers. Please use the options below.",
+    understood: "I understood: {answer}. Is that right?",
+    couldNotRead:
+      "Sorry, I couldn't read an answer to my question from that. Could you try again, or use the options below?",
+    answerAgain: "No problem. Let's try that question again.",
+    unavailable:
+      "I can't reach Apertus right now. You can try again, or try the demo with a sample move.",
+    somethingWrong:
+      "Something went wrong on my side. You can try again, or try the demo with a sample move.",
+    tryAgain: "Try again",
+    useDemo: "Try the demo",
+    demoStarted:
+      "This is the demo: I'll answer as if you were Giulia, who is moving from Morges to Lausanne.",
   },
   answers: {
     yes: "Yes",
@@ -83,13 +104,63 @@ export const messages = {
     },
     booleanFallback: "{fact}: {answer}",
   },
-  /** Fixture text standing in for Apertus until /api/intake is wired (#53). */
+  /** Fixture text for demo mode, used when Apertus can't be reached. */
   demo: {
     restatement:
       "So you're moving from Morges to Lausanne on 1 March 2027, with your car and your dog. Did I get that right?",
   },
   steps: {
     regionLabel: "Your steps",
+  },
+  /**
+   * English wording for pack questions, by fact id. Packs are written in
+   * French like their sources; these translate the pack's question and
+   * `why` (packs/vd-moving/pack.yaml) and add labels for choice options.
+   * A fact missing here is shown in the pack's own wording.
+   */
+  questions: {
+    from_municipality: {
+      text: "Which commune are you moving from?",
+      why: "You report your departure to the Contrôle des habitants of your old commune, and each commune has its own procedure.",
+    },
+    to_municipality: {
+      text: "Which commune in Vaud are you moving to?",
+      why: "You register with the Contrôle des habitants of your new commune. The deadline to register depends on the commune.",
+    },
+    move_date: {
+      text: "When do you move in?",
+      why: "All deadlines (registration, vehicle, dog) count from this date.",
+    },
+    nationality: {
+      text: "What is your nationality?",
+      why: "Lausanne has different registration pages for Swiss citizens, EU/EFTA nationals and other nationalities.",
+    },
+    permit: {
+      text: "Which residence permit do you have?",
+      why: "With a B or L permit, you may need to renew it at the counter of your new commune.",
+      options: {
+        none: "None, I'm Swiss",
+        B: "B permit",
+        C: "C permit",
+        L: "L permit",
+      },
+    },
+    permit_expires_soon: {
+      text: "Does your residence permit expire within the next 3 months?",
+      why: "If your permit has to be renewed within 3 months, you go to the counter of your new commune for a combined fee.",
+    },
+    has_car: {
+      text: "Do you have a vehicle registered in your name?",
+      why: "The Service des automobiles must know your new address within 14 days.",
+    },
+    has_dog: {
+      text: "Do you have a dog?",
+      why: "A dog is deregistered in the old commune and registered in the new one, within 15 days in Lausanne.",
+    },
+    has_children: {
+      text: "Are school-age children moving with you?",
+      why: "Children who go to school have steps to take with their school.",
+    },
   },
   plan: {
     title: "Your move to {to}",
