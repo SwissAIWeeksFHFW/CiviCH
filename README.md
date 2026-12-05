@@ -1,10 +1,12 @@
 <!-- Co-authored-by: Claude Code <noreply@anthropic.com> -->
 
 # CiviCH 🇨🇭
+<img width="2048" height="2048" alt="civich_logo" src="https://github.com/user-attachments/assets/d3eecc3a-c3bf-46fe-91e2-f00830a246ad" />
+
 
 **Swiss paperwork, explained by an AI you can check.**
 
-Describe your procedure in your own words, _"I'm moving from Morges to Lausanne on 1 March with my dog, a B permit and a car"_, and CiviCH asks only what it still needs, then builds your plan: every office, in order, with deadlines, fees and documents. Each step is backed by a quote from an official page, checked word for word by code.
+Describe your procedure in your own words, _"I got my first job in Switzerland. What paperwork do I need?"_, and CiviCH asks only what it still needs, then builds your plan: every office, in order, with deadlines, fees and documents. Each step is backed by a quote from an official page, checked word for word by code.
 
 Built in 23 hours for the Swiss AI Weeks hackathon on **Apertus**, the fully open Swiss language model.
 
@@ -18,7 +20,7 @@ Built in 23 hours for the Swiss AI Weeks hackathon on **Apertus**, the fully ope
 - Every quote must appear verbatim on its page, or it is dropped. Procedures without rules get a clearly labelled **✎ AI-drafted** plan.
 - Your data stays in your browser; the server stores and logs nothing personal.
 
-Scope: Canton Vaud. Team conventions are in [`AGENTS.md`](AGENTS.md), the design in [`ARCHITECTURE.md`](ARCHITECTURE.md).
+Scope: Canton Vaud for now. Team conventions are in [`AGENTS.md`](AGENTS.md), the design in [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 ## Setup
 
