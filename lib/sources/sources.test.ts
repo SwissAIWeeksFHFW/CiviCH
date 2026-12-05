@@ -1,8 +1,19 @@
 // Co-authored-by: Claude Code <noreply@anthropic.com>
 import { describe, expect, it, vi } from "vitest";
 import { isPublicAddress } from "./address";
-import { communeSlug, onSite, siteCandidates } from "./commune-site";
-import { fetchCommuneSources, type FetchPage } from "./commune-sources";
+import {
+  communeSlug,
+  officialCommune,
+  onSite,
+  siteCandidates,
+} from "./commune-site";
+import {
+  fetchCommuneSources,
+  MAX_FETCHES,
+  type FetchPage,
+} from "./commune-sources";
+import { createPageCache } from "./page-cache";
+import { VD_COMMUNES } from "./vd-communes";
 import { decodeEntities, extractLinks, htmlToText, pageTitle } from "./html";
 import { rankLinks } from "./rank-links";
 import { parseRobots } from "./robots";
@@ -47,16 +58,34 @@ describe("isPublicAddress", () => {
 describe("commune site", () => {
   it("turns official names into hosts", () => {
     expect(communeSlug("Yverdon-les-Bains")).toBe("yverdon-les-bains");
-    expect(communeSlug("Château-d'Œx")).toBe("chateau-dx");
+    expect(communeSlug("Château-d'Œx")).toBe("chateau-doex");
     expect(communeSlug("La Tour-de-Peilz")).toBe("la-tour-de-peilz");
     expect(siteCandidates("La Tour-de-Peilz").map((u) => u.href)).toEqual([
       "https://www.la-tour-de-peilz.ch/",
       "https://www.latourdepeilz.ch/",
     ]);
     expect(siteCandidates("")).toEqual([]);
-    expect(siteCandidates("../../etc")).toEqual(
-      ["https://www.etc.ch/"].map((h) => new URL(h)),
-    );
+    expect(siteCandidates("../../etc")).toEqual([]);
+  });
+
+  it("builds a site only for an official Vaud commune", () => {
+    expect(VD_COMMUNES).toHaveLength(300);
+    expect(officialCommune("yverdon les bains")).toBe("Yverdon-les-Bains");
+    expect(officialCommune("Renens")).toBe("Renens (VD)");
+    expect(officialCommune("Château-d'Œx")).toBe("Château-d'Oex");
+    expect(siteCandidates("Renens").map((u) => u.href)).toEqual([
+      "https://www.renens.ch/",
+    ]);
+    // Any other name would let the caller choose the host.
+    for (const name of ["attacker", "Zürich", "evil-example", "Nowhere"]) {
+      expect(siteCandidates(name)).toEqual([]);
+    }
+  });
+
+  it("gives every official commune its own slug", () => {
+    const slugs = VD_COMMUNES.map((n) => communeSlug(n));
+    expect(slugs.every(Boolean)).toBe(true);
+    expect(new Set(slugs).size).toBe(VD_COMMUNES.length);
   });
 
   it("keeps hosts to the commune's domain", () => {
@@ -204,6 +233,39 @@ describe("html", () => {
     ]);
   });
 
+  it("stays linear on hostile pages", () => {
+    const n = 200_000;
+    const pages = [
+      '<a href="x">y'.repeat(n / 13),
+      "<script>".repeat(n / 8),
+      "<!--".repeat(n / 4),
+      "<nav>".repeat(n / 5),
+      "<main>".repeat(n / 6),
+      "<title>".repeat(n / 7),
+      "<".repeat(n),
+      "<a ".repeat(n / 3),
+    ];
+    const started = performance.now();
+    for (const page of pages) {
+      htmlToText(page);
+      pageTitle(page);
+      extractLinks(page, new URL("https://www.morges.ch/"));
+    }
+    // Quadratic before: several seconds per page at this size.
+    expect(performance.now() - started).toBeLessThan(2000);
+  });
+
+  it("ends an unclosed link where the next one opens", () => {
+    const links = extractLinks(
+      '<a href="/a">Arrivée<a href="/b">Départ</a> <a href="/c">open',
+      new URL("https://www.morges.ch/"),
+    );
+    expect(links.map((l) => [l.url.pathname, l.text])).toEqual([
+      ["/a", "Arrivée"],
+      ["/b", "Départ"],
+    ]);
+  });
+
   it("decodes entities", () => {
     expect(decodeEntities("&laquo;&#233;&#xE8;&unknown;&raquo;")).toBe(
       "«éè&unknown;»",
@@ -318,11 +380,77 @@ describe("fetchCommuneSources", () => {
     expect(result).toMatchObject({ ok: false, reason: "unreadable" });
   });
 
+  it("fetches at most MAX_FETCHES pages per commune", async () => {
+    const many: Record<string, string> = {
+      "https://www.morges.ch/": Array.from(
+        { length: 10 },
+        (_, i) =>
+          `<a href="/office-de-la-population-${i}">Office de la population ${i}</a>`,
+      ).join(""),
+    };
+    for (let i = 0; i < 10; i++) {
+      many[`https://www.morges.ch/office-de-la-population-${i}`] =
+        `<p>${words(60)}</p>` +
+        Array.from(
+          { length: 10 },
+          (_, j) => `<a href="/arrivee-${i}-${j}">Arrivée ${j}</a>`,
+        ).join("");
+    }
+    const fetchPage = fakeFetch(many);
+    await fetchCommuneSources("Morges", { fetchPage, now });
+    const pages = vi
+      .mocked(fetchPage)
+      .mock.calls.filter(([u]) => !u.pathname.endsWith("robots.txt"));
+    expect(pages).toHaveLength(MAX_FETCHES);
+  });
+
   it("says when there is no site", async () => {
     const result = await fetchCommuneSources("Nowhere", {
       fetchPage: fakeFetch({}),
       now,
     });
     expect(result).toMatchObject({ ok: false, reason: "no_site" });
+  });
+});
+
+describe("createPageCache", () => {
+  const page = (body: string) =>
+    Promise.resolve({
+      url: "u",
+      finalUrl: "u",
+      status: 200,
+      contentType: "text/html",
+      body,
+    });
+
+  it("expires entries and keeps within its limits", async () => {
+    let t = 0;
+    const cache = createPageCache({
+      ttlMs: 100,
+      maxEntries: 2,
+      maxChars: 10,
+      now: () => t,
+    });
+    const load = vi.fn(() => page("12345"));
+    await cache.get("a", load);
+    await cache.get("a", load);
+    expect(load).toHaveBeenCalledTimes(1);
+    t = 100;
+    await cache.get("a", load);
+    expect(load).toHaveBeenCalledTimes(2);
+    await cache.get("b", () => page("12345"));
+    await cache.get("c", () => page("12345"));
+    expect(cache.stats()).toEqual({ entries: 2, chars: 10 });
+    await cache.get("d", () => page("1234567890X"));
+    await Promise.resolve();
+    expect(cache.stats().chars).toBeLessThanOrEqual(10);
+  });
+
+  it("never keeps a failed fetch", async () => {
+    const cache = createPageCache({ ttlMs: 100, maxEntries: 2, maxChars: 10 });
+    await expect(
+      cache.get("a", () => Promise.reject(new SourceFetchError("network"))),
+    ).rejects.toThrow();
+    expect(cache.stats().entries).toBe(0);
   });
 });
