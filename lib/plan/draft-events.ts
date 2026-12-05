@@ -241,7 +241,7 @@ export async function* aiDraftedEvents(
         });
         verified = applyEvidenceCheck(
           verified,
-          new Set(judged.value.supported),
+          new Set(judged.value.unrelated),
         );
       } catch (err) {
         if (!(err instanceof ApertusError) || deps.signal?.aborted) throw err;
@@ -249,13 +249,7 @@ export async function* aiDraftedEvents(
         // plan is labelled AI-drafted either way.
       }
     }
-    const cited = new Set(
-      verified.steps.flatMap((s) => [
-        ...s.evidence.map((c) => c.source_id),
-        ...s.documents.map((c) => c.source_id),
-        ...[s.deadline, s.fee].flatMap((c) => (c ? [c.source_id] : [])),
-      ]),
-    );
+    const cited = new Set(verified.steps.flatMap((s) => s.sources));
     deps.log?.({
       event: "plan.ai_drafted",
       subgoals: subgoals.length,
@@ -275,8 +269,8 @@ export async function* aiDraftedEvents(
         reasoning_summary: verified.reasoningSummary,
         phases: verified.phases,
         steps: verified.steps,
-        // The pages the checked claims cite, in the order they were read:
-        // a page sent to the model but never cited proves nothing.
+        // The pages the steps were written from, in the order they were
+        // read: a page sent to the model but never cited proves nothing.
         sources: pages
           .filter((p) => cited.has(p.page.id))
           .map((p) => toDraftSource(p.page)),

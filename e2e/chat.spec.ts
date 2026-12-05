@@ -310,6 +310,7 @@ test("a procedure without a pack gets an AI-drafted plan", async ({ page }) => {
           fee: null,
           documents: [],
           evidence: [{ source_id: "sem-faq", quote: "permis C" }],
+          sources: ["sem-faq"],
           droppedClaims: 0,
         },
         {
@@ -324,6 +325,23 @@ test("a procedure without a pack gets an AI-drafted plan", async ({ page }) => {
           fee: null,
           documents: [],
           evidence: [],
+          sources: [],
+          droppedClaims: 1,
+        },
+        {
+          id: "apply",
+          title: "Apply online",
+          summary: "Fill in the cantonal form.",
+          phase: "apply",
+          after: ["check-conditions"],
+          office: "Service de la population",
+          how: "online",
+          deadline: null,
+          fee: null,
+          documents: [],
+          // Written from a page found online; its quote didn't match.
+          evidence: [],
+          sources: ["web-1"],
           droppedClaims: 1,
         },
       ],
@@ -336,8 +354,16 @@ test("a procedure without a pack gets an AI-drafted plan", async ({ page }) => {
           fetched: "2026-12-04",
           sha256: "a".repeat(64),
         },
+        {
+          id: "web-1",
+          title: "Naturalisation",
+          url: "https://www.vd.ch/population/naturalisation",
+          origin: "web",
+          fetched: "2026-12-05T10:00:00.000Z",
+          sha256: "c".repeat(64),
+        },
       ],
-      searchedWeb: false,
+      searchedWeb: true,
     };
     const events = [
       { type: "facts_locked", factsHash: "b".repeat(64), count: 1 },
@@ -351,7 +377,7 @@ test("a procedure without a pack gets an AI-drafted plan", async ({ page }) => {
             {
               id: "apply",
               label: "Apply",
-              stepIds: ["check-conditions", "ceremony"],
+              stepIds: ["check-conditions", "ceremony", "apply"],
             },
           ],
           nodes: [
@@ -363,8 +389,12 @@ test("a procedure without a pack gets an AI-drafted plan", async ({ page }) => {
               due: null,
             },
             { stepId: "ceremony", phase: "apply", lane: 1, row: 0, due: null },
+            { stepId: "apply", phase: "apply", lane: 2, row: 0, due: null },
           ],
-          edges: [{ from: "check-conditions", to: "ceremony" }],
+          edges: [
+            { from: "check-conditions", to: "ceremony" },
+            { from: "check-conditions", to: "apply" },
+          ],
           notNeeded: [],
         },
         titles: {},
@@ -399,6 +429,18 @@ test("a procedure without a pack gets an AI-drafted plan", async ({ page }) => {
   await expect(
     steps.getByText("⚠ Unverified · ask your commune"),
   ).toBeVisible();
+  // Every step backed by a page names it, the web page included, and a
+  // step whose wording didn't match is not called unverified.
+  await expect(
+    steps.getByRole("link", { name: /www\.sem\.admin\.ch/ }),
+  ).toBeVisible();
+  await expect(
+    steps.getByRole("link", { name: /www\.vd\.ch/ }).first(),
+  ).toBeVisible();
+  await expect(
+    steps.getByText("Check the source · confirm with Service de la population"),
+  ).toBeVisible();
+  await expect(steps.getByText(/Unverified · ask Service/)).toHaveCount(0);
   // The browser sends the task, not a pack id, as the procedure.
   expect(planBody).toMatchObject({
     packId: null,

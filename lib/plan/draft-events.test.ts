@@ -60,7 +60,7 @@ const answers = {
       },
     ],
   },
-  check_evidence: { supported: ["check-conditions#0", "pass-test#0"] },
+  check_evidence: { unrelated: [] },
   draft_plan: {
     reasoning_summary: "First check you can apply, then pass the test.",
     phases: [
@@ -328,7 +328,7 @@ describe("startPlan, AI-drafted tier", () => {
       {},
       fakeTools({
         ...answers,
-        check_evidence: { supported: ["check-conditions#0"] },
+        check_evidence: { unrelated: ["pass-test#0"] },
       }),
     );
     const events = await collect(deps);
@@ -348,6 +348,42 @@ describe("startPlan, AI-drafted tier", () => {
     const judged = tools.calls[3]?.messages[1]?.content ?? "";
     expect(judged).toContain('<quote id="pass-test#0">');
     expect(judged).not.toContain('<step id="ceremony">');
+  });
+
+  it("cites the page a step was written from even when its quote didn't match", async () => {
+    const steps = (answers.draft_plan as { steps: Record<string, unknown>[] })
+      .steps;
+    const { deps } = draftDeps(
+      {},
+      fakeTools({
+        ...answers,
+        draft_plan: {
+          ...(answers.draft_plan as object),
+          steps: steps.map((s) =>
+            s.id === "pass-test"
+              ? {
+                  ...s,
+                  // Paraphrased, so not in the page word for word.
+                  evidence: [
+                    { source_id: "web-1", quote: "Un test sur la Suisse." },
+                  ],
+                }
+              : s,
+          ),
+        },
+      }),
+    );
+    const events = await collect(deps);
+    const draft = byType(events, "draft_ready")?.draft;
+    const passTest = draft?.steps.find((s) => s.id === "pass-test");
+    expect(passTest).toMatchObject({
+      evidence: [],
+      sources: ["web-1"],
+      droppedClaims: 1,
+    });
+    // The page found online is listed for the board to link.
+    expect(draft?.sources.map((s) => s.id)).toContain("web-1");
+    expect(draft?.steps.find((s) => s.id === "ceremony")?.sources).toEqual([]);
   });
 
   it("keeps the verbatim quotes when the relevance check fails", async () => {

@@ -322,6 +322,16 @@ export function verifyDraft(
   const steps = out.steps.map((raw): DraftedStep => {
     const evidence = verifyQuotes(raw.evidence, snapshots);
     const details = [raw.deadline, raw.fee].filter((c) => c !== null);
+    // The pages read for this plan that the step's claims cite, verified
+    // evidence first: the board cites them even when a quote didn't match
+    // word for word, so the user can check the step where it came from.
+    const sources = [
+      ...new Set(
+        [...evidence.kept, ...raw.evidence, ...raw.documents, ...details]
+          .map((c) => c.source_id)
+          .filter((id) => Object.hasOwn(snapshots, id)),
+      ),
+    ];
     const base = {
       id: idMap.get(raw.id)!,
       title: raw.title,
@@ -330,10 +340,11 @@ export function verifyDraft(
       after: raw.after.map((a) => idMap.get(a)!),
       office: raw.office,
       how: raw.how,
+      sources,
     };
     if (evidence.kept.length === 0) {
-      // Nothing on the pages shows the step applies: shown as unverified,
-      // with none of the claims it made.
+      // No quote matched word for word: the step keeps the pages it was
+      // written from (to check there) but none of the claims it made.
       const dropped =
         raw.evidence.length + raw.documents.length + details.length;
       droppedClaims += dropped;
@@ -403,13 +414,13 @@ export function verifyDraft(
 
 export const CheckEvidenceOutputSchema = z.strictObject({
   thinking: Thinking,
-  supported: z.array(z.string()),
+  unrelated: z.array(z.string()),
 });
 
 export const CHECK_EVIDENCE_TOOL = {
   name: "check_evidence",
   description:
-    "Record the ids of the quotes that show their step is required for this procedure.",
+    "Record the ids of the quotes that are about a different procedure than their step.",
   schema: CheckEvidenceOutputSchema,
 } as const;
 
@@ -447,19 +458,21 @@ export function buildEvidenceMessages(
 }
 
 /**
- * The draft with only the evidence judged relevant. A step left with none
- * becomes unverified and loses its deadline, fee and documents; a step that
- * keeps some keeps only the details from pages its evidence still cites.
- * The layout is computed again. Pure.
+ * The draft without the evidence judged to be about another procedure
+ * (anything not listed stays: the check removes clear mistakes, it doesn't
+ * second-guess the rest). A step that keeps some evidence keeps only the
+ * details from pages its evidence still cites; a step left with none loses
+ * its deadline, fee and documents. A page whose every claim was removed is
+ * no longer cited. The layout is computed again. Pure.
  */
 export function applyEvidenceCheck(
   draft: VerifiedDraft,
-  supported: ReadonlySet<string>,
+  unrelated: ReadonlySet<string>,
 ): VerifiedDraft {
   let removed = 0;
   const steps = draft.steps.map((step): DraftedStep => {
-    const evidence = step.evidence.filter((_, i) =>
-      supported.has(claimId(step.id, i)),
+    const evidence = step.evidence.filter(
+      (_, i) => !unrelated.has(claimId(step.id, i)),
     );
     if (evidence.length === step.evidence.length) return step;
     const pages = new Set(evidence.map((c) => c.source_id));
@@ -475,12 +488,19 @@ export function applyEvidenceCheck(
       (step.deadline && !deadline ? 1 : 0) +
       (step.fee && !fee ? 1 : 0);
     removed += dropped;
+    const removedPages = new Set(
+      step.evidence
+        .filter((c) => !evidence.includes(c))
+        .map((c) => c.source_id)
+        .filter((id) => !pages.has(id)),
+    );
     return DraftedStepSchema.parse({
       ...step,
       evidence,
       documents,
       deadline,
       fee,
+      sources: step.sources.filter((id) => !removedPages.has(id)),
       droppedClaims: step.droppedClaims + dropped,
     });
   });

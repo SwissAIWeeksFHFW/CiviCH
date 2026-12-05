@@ -2,8 +2,10 @@
 // A step Apertus wrote from official pages, every claim with the quote code
 // checked against its page: commune steps (#186) and AI-drafted steps (#78).
 // The title is a disclosure button (heading > button): Enter or Space opens
-// the details, Esc closes them, and focus stays on the title. A step whose
-// quotes all failed says "⚠ Unverified · ask {office}" (non-negotiable 8).
+// the details, Esc closes them, and focus stays on the title. Every step
+// names the pages it was written from ("Source: …"). A step whose quotes
+// didn't match word for word still names them, and says so; only a step no
+// page backs says "⚠ Unverified · ask {office}" (non-negotiable 8).
 // Links point to the pages our fetcher read, never to a URL the model wrote.
 "use client";
 
@@ -37,13 +39,44 @@ export type QuotedStep = Pick<
   | "documents"
   | "evidence"
   | "droppedClaims"
->;
+> & {
+  /** Pages the step was written from (AI-drafted); else its evidence pages. */
+  sources?: readonly string[];
+};
 
 /** A page a quote was checked against. */
 export type QuotedPage = { title: string; url: string };
 
 export function toSource(page: QuotedPage): TimelineSource {
   return { title: page.title, url: page.url, host: new URL(page.url).host };
+}
+
+/** The pages a step was written from, verified pages first, no repeats. */
+function stepPages(
+  step: QuotedStep,
+  pages: ReadonlyMap<string, QuotedPage>,
+): QuotedPage[] {
+  const ids = [
+    ...new Set([
+      ...step.evidence.map((c) => c.source_id),
+      ...(step.sources ?? []),
+    ]),
+  ];
+  return ids.flatMap((id) => pages.get(id) ?? []);
+}
+
+function SourceLine({ sources }: { sources: readonly QuotedPage[] }) {
+  return (
+    <p className="text-sm leading-[1.4] text-muted-foreground">
+      {sources.length === 1 ? t.drafted.source : t.drafted.sources}{" "}
+      {sources.map((p, i) => (
+        <span key={p.url}>
+          {i > 0 ? " · " : null}
+          <SourceLink source={toSource(p)} label={toSource(p).host} />
+        </span>
+      ))}
+    </p>
+  );
 }
 
 function Pill({ children }: { children: React.ReactNode }) {
@@ -81,6 +114,9 @@ export function QuotedStepCard({
   const accent = phaseAccent(accentIndex);
   const unverified = step.evidence.length === 0;
   const page = pages.get(step.evidence[0]?.source_id ?? "");
+  const sources = stepPages(step, pages);
+  // Written from a page, but no quote matched it word for word.
+  const unmatched = unverified && sources.length > 0;
   return (
     <div
       onKeyDown={(e) => {
@@ -127,7 +163,11 @@ export function QuotedStepCard({
           <p className="text-label leading-[1.35] text-muted-foreground">
             {step.summary}
           </p>
-          {unverified ? (
+          {unmatched ? (
+            <span className="inline-flex rounded-full bg-pill px-2.5 py-[5px] text-[13px] leading-[1.35] font-medium text-foreground">
+              {format(t.drafted.unmatched, { office: step.office })}
+            </span>
+          ) : unverified ? (
             <span className="inline-flex rounded-full bg-warning-soft px-2.5 py-[5px] text-[13px] leading-[1.35] font-medium text-warning">
               {format(t.unverified, { office: step.office })}
             </span>
@@ -148,6 +188,7 @@ export function QuotedStepCard({
               {step.how ? <Pill>{t.how[step.how]}</Pill> : null}
             </div>
           ) : null}
+          {sources.length > 0 ? <SourceLine sources={sources} /> : null}
         </div>
         <MaskIcon
           src={chevUp}
@@ -181,7 +222,12 @@ export function QuotedStepCard({
               <SectionTitle>{c.onPage}</SectionTitle>
               {unverified ? (
                 <p className="text-sm leading-[1.4] text-muted-foreground">
-                  {format(t.drafted.noQuote, { office: step.office })}
+                  {format(
+                    unmatched ? t.drafted.notMatched : t.drafted.noQuote,
+                    {
+                      office: step.office,
+                    },
+                  )}
                 </p>
               ) : (
                 <>

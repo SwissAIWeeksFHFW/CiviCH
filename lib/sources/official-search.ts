@@ -96,6 +96,13 @@ export function sitemapUrls(xml: string): URL[] {
   return out;
 }
 
+/** Files that are not web pages: their bytes are not text to quote. */
+const NOT_A_PAGE =
+  /\.(pdf|docx?|xlsx?|pptx?|odt|ods|zip|jpe?g|png|gif|svg|mp4|mp3)$/i;
+
+/** A URL that can be a readable page (not a PDF, image or office file). */
+export const isPageUrl = (url: URL) => !NOT_A_PAGE.test(url.pathname);
+
 const canonical = (url: URL) => {
   const u = new URL(url.href);
   u.hash = "";
@@ -244,15 +251,18 @@ export function createOfficialSearch(deps: OfficialSearchDeps): OfficialSearch {
         seen.add(key);
         const host = next.url.hostname;
         if ((perHost.get(host) ?? 0) >= PER_HOST) continue;
-        if (!(await allowed(next.url))) continue;
+        if (!isPageUrl(next.url) || !(await allowed(next.url))) continue;
 
         fetches++;
         let html: string;
         let finalUrl: URL;
         try {
           const page = await deps.fetchPage(next.url, sameHost(host));
+          // Only HTML is read: a PDF's bytes would reach the model as noise.
+          if (page.contentType && !/html/i.test(page.contentType)) continue;
           html = page.body;
           finalUrl = new URL(page.finalUrl);
+          if (!isPageUrl(finalUrl)) continue;
         } catch {
           continue;
         }

@@ -285,9 +285,14 @@ export const messages = {
       reasoningLabel: "How I built this plan",
       confirmWith: "Confirm with: {office}",
       noQuote:
-        "I couldn't find this on an official page. Ask {office} whether you need to do it.",
+        "None of the official pages I read covers this step. Ask {office} whether you need to do it.",
+      unmatched: "Check the source · confirm with {office}",
+      notMatched:
+        "I wrote this step from the page linked above, but couldn't match its exact wording, so I don't show a quote. Check the details there or ask {office}.",
+      source: "Source:",
+      sources: "Sources:",
       searchedWeb: "Includes pages I found on official websites for you.",
-      readPages: "Pages these steps quote",
+      readPages: "Pages these steps were written from",
       stepsLabel: "AI-drafted steps, in order",
       empty: "I couldn't draft any steps from the official pages I found.",
     },

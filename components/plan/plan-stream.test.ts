@@ -135,6 +135,7 @@ describe("AI-drafted tier (#78)", () => {
         fee: null,
         documents: [],
         evidence: [{ source_id: "web-1", quote: "naissance" }],
+        sources: ["web-1"],
         droppedClaims: 0,
       },
     ],

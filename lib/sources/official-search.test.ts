@@ -155,6 +155,27 @@ describe("createOfficialSearch", () => {
     expect(pages.map((p) => p.url)).toContain(leaf);
   });
 
+  it("never reads a PDF or a page that is not HTML", async () => {
+    const pdf = "https://www.ch.ch/fr/naissance-formulaire.pdf";
+    const json = "https://www.ch.ch/fr/naissance-donnees/";
+    const web = fakeWeb({
+      ...base,
+      "https://www.ch.ch/sitemap.xml": sitemap([pdf, json, birth]),
+      [pdf]: words(80, "naissance"),
+      [json]: words(80, "naissance"),
+    });
+    const fetchPage: typeof web.fetchPage = async (url, allow) => {
+      const page = await web.fetchPage(url, allow);
+      return url.href === json
+        ? { ...page, contentType: "application/json" }
+        : page;
+    };
+    const search = createOfficialSearch({ fetchPage, now: () => new Date() });
+    const pages = await search.search(["naissance"]);
+    expect(pages.map((p) => p.url)).toEqual([birth]);
+    expect(web.fetched).not.toContain(pdf);
+  });
+
   it("returns at most MAX_WEB_PAGES pages and nothing when every site fails", async () => {
     const many = Array.from(
       { length: 10 },

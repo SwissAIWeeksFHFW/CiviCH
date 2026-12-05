@@ -3,8 +3,8 @@
 // Labelled "AI-drafted · not rule-checked" above everything else
 // (non-negotiable 8), with Apertus's reasoning summary, the steps in the
 // engine's layout order (phase by phase) and the pages they were written
-// from. Every quote shown passed the quote check; a step without one says
-// "⚠ Unverified · ask {office}".
+// from. Each step names its own source pages; every quote shown passed the
+// quote check; a step no page backs says "⚠ Unverified · ask {office}".
 "use client";
 
 import { useId } from "react";

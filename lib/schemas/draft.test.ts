@@ -24,6 +24,7 @@ export const aiDraftExample = {
       fee: null,
       documents: [],
       evidence: [{ source_id: "sem-faq", quote: "permis C" }],
+      sources: ["sem-faq"],
       droppedClaims: 0,
     },
     {
@@ -37,8 +38,9 @@ export const aiDraftExample = {
       deadline: null,
       fee: { text: "CHF 100", source_id: "vd-x", quote: "100 francs" },
       documents: [],
-      // Unverified: every quote failed.
+      // Every quote failed: no page backs it.
       evidence: [],
+      sources: [],
       droppedClaims: 2,
     },
   ],

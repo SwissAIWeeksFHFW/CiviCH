@@ -54,8 +54,18 @@ export const DraftedStepSchema = z.object({
   deadline: QuotedTextSchema.nullable(),
   fee: QuotedTextSchema.nullable(),
   documents: z.array(QuotedTextSchema),
-  /** Verified quotes showing the step applies; empty → ⚠ Unverified. */
+  /**
+   * Verified quotes showing the step applies. Empty with `sources` → the
+   * step was written from those pages but no quote matched word for word;
+   * empty without → ⚠ Unverified.
+   */
   evidence: z.array(CommuneClaimSchema),
+  /**
+   * Ids of the pages (in the draft's `sources`) this step was written from:
+   * pages read for this plan that its claims cite, whether or not each
+   * quote matched. Verified pages first.
+   */
+  sources: z.array(IdSchema),
   /** Claims dropped because their quote was not in the page. */
   droppedClaims: z.number().int().nonnegative(),
 });
@@ -69,7 +79,7 @@ export const AiDraftSchema = z.object({
   reasoning_summary: z.string().min(1),
   phases: z.array(PhaseSchema).min(1),
   steps: z.array(DraftedStepSchema).min(1),
-  /** The pages the draft's checked claims cite. */
+  /** Every page a step was written from (see DraftedStep.sources). */
   sources: z.array(DraftSourceSchema),
   /** True when official pages beyond our snapshots were searched. */
   searchedWeb: z.boolean(),
