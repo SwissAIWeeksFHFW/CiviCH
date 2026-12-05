@@ -31,13 +31,20 @@ describe("fixtures/web", () => {
     }
   });
 
-  it.each(["Morges", "Lausanne"])(
-    "replays %s's population office pages offline",
-    async (commune) => {
-      const result = await fetchCommuneSources(commune, {
-        fetchPage: replayFetchPage(),
-        now: () => new Date("2026-12-05T10:00:00Z"),
-      });
+  it.each([
+    ["Morges", "from"],
+    ["Lausanne", "to"],
+  ] as const)(
+    "replays %s's population office pages offline (%s)",
+    async (commune, role) => {
+      const result = await fetchCommuneSources(
+        commune,
+        {
+          fetchPage: replayFetchPage(),
+          now: () => new Date("2026-12-05T10:00:00Z"),
+        },
+        { role, foreign: true },
+      );
       expect(result.ok).toBe(true);
       if (!result.ok) return;
       expect(result.pages.length).toBeGreaterThanOrEqual(3);

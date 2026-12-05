@@ -2,12 +2,14 @@
 // The board's side of the /api/plan stream (ARCHITECTURE.md section 5):
 // fold PlanEvents into what the board shows. layout_ready brings the outline
 // cards (titles, phases, due dates) and the pack's step details (fees,
-// offices, documents; #141); card_explained (#73) fills in their text.
+// offices, documents; #141); card_explained (#73) fills in their text;
+// commune_steps (#186) brings each commune's generated steps.
 // Pure: the fetch lives in plan-api.ts, the effect in use-plan-stream.ts.
 import { format } from "@/lib/i18n/format";
 import { messages } from "@/lib/i18n/messages";
 import type {
   CardText,
+  CommuneSteps,
   ErrorCode,
   Evaluation,
   PlanDetails,
@@ -34,6 +36,8 @@ export type PlanStreamState = {
   details: PlanDetails | null;
   /** Step id → Apertus card text, as it arrives. */
   cards: Readonly<Record<string, CardText>>;
+  /** Generated steps of the commune left and the one moved to (#186). */
+  communes: Readonly<Partial<Record<CommuneSteps["role"], CommuneSteps>>>;
   failure: PlanFailure | null;
 };
 
@@ -45,6 +49,7 @@ export const initialPlanStream: PlanStreamState = {
   titles: {},
   details: null,
   cards: {},
+  communes: {},
   failure: null,
 };
 
@@ -94,10 +99,13 @@ function applyEvent(state: PlanStreamState, e: PlanEvent): PlanStreamState {
     case "error":
       // Layout already shown stays valid when explanation fails (section 5).
       return { ...state, status: "failed", failure: e.code };
+    case "commune_steps":
+      return {
+        ...state,
+        communes: { ...state.communes, [e.commune.role]: e.commune },
+      };
     case "pack_loaded":
     case "run_record_ready":
-    // Shown on the board with #186.
-    case "commune_steps":
       return state;
   }
 }

@@ -1,13 +1,16 @@
 // Co-authored-by: Claude Code <noreply@anthropic.com>
 // The board for the user's own facts, built by the /api/plan stream (#69).
 // Outline cards appear on layout_ready, card text as card_explained arrives
-// (#73). Progress is announced in a polite live region; a failed stream
-// keeps what was already shown and offers a retry.
+// (#73), then each commune's generated steps (#186). Progress is announced
+// in a polite live region; a failed stream keeps what was already shown and
+// offers a retry.
 "use client";
 
 import { Button } from "@/components/ui/button";
 import { messages } from "@/lib/i18n/messages";
+import { communesOfMove } from "@/lib/plan/commune-steps";
 import type { PlanRequest } from "@/lib/schemas";
+import { CommuneSections } from "./commune-section";
 import { PlanBoard } from "./plan-board";
 import { localToday } from "./plan-format";
 import { streamStatus } from "./plan-stream";
@@ -31,6 +34,7 @@ export function LivePlanBoard({
   // Fees, offices, how-to and sources come with layout_ready (#141); until
   // then, and for steps without details, cards show the stream's title only.
   const details = state.details;
+  const communes = communesOfMove(request.facts);
 
   return (
     <div className="flex flex-col gap-4">
@@ -49,19 +53,26 @@ export function LivePlanBoard({
         </div>
       ) : null}
       {state.layout ? (
-        <PlanBoard
-          layout={state.layout}
-          cards={state.cards}
-          steps={details?.steps ?? {}}
-          titles={state.titles}
-          progress={{}}
-          evaluation={state.evaluation}
-          offices={details?.offices ?? {}}
-          sources={details?.sources ?? []}
-          anchorDate={anchorDate}
-          today={localToday()}
-          to={to}
-        />
+        <>
+          <PlanBoard
+            layout={state.layout}
+            cards={state.cards}
+            steps={details?.steps ?? {}}
+            titles={state.titles}
+            progress={{}}
+            evaluation={state.evaluation}
+            offices={details?.offices ?? {}}
+            sources={details?.sources ?? []}
+            anchorDate={anchorDate}
+            today={localToday()}
+            to={to}
+          />
+          <CommuneSections
+            expected={communes}
+            communes={state.communes}
+            pending={state.status === "outline"}
+          />
+        </>
       ) : state.status === "loading" ? (
         <PlanTimeline items={[]} to={to} building />
       ) : null}

@@ -4,6 +4,19 @@ import giuliaPlanJson from "@/fixtures/giulia-plan.json";
 import { PlanEventSchema, PlanResultSchema } from "@/lib/schemas";
 import { POST } from "./route";
 
+// The commune part reads websites and calls Apertus: stubbed here, tested in
+// lib/plan/commune-steps.test.ts and by the e2e in mock mode.
+vi.mock("@/lib/plan/live-commune-steps", () => ({
+  liveCommuneSteps: async (commune: string, role: "from" | "to") => ({
+    commune,
+    role,
+    status: "unreadable",
+    site: null,
+    pages: [],
+    steps: [],
+  }),
+}));
+
 const giulia = PlanResultSchema.parse(giuliaPlanJson);
 
 const post = (body: unknown) =>
@@ -25,7 +38,7 @@ async function errorCode(res: Response) {
 }
 
 describe("POST /api/plan", () => {
-  it("streams Giulia's plan as NDJSON, no model needed", async () => {
+  it("streams Giulia's plan as NDJSON, then her communes", async () => {
     const res = await post(request);
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toMatch(/^application\/x-ndjson/);
@@ -40,6 +53,8 @@ describe("POST /api/plan", () => {
       "pack_loaded",
       "rules_evaluated",
       "layout_ready",
+      "commune_steps",
+      "commune_steps",
     ]);
   });
 

@@ -3,8 +3,11 @@
 // 5–6): lock the confirmed facts, load the pack, evaluate every step, lay out
 // the board, with the pack's details for the steps it decides (#141). Plan
 // structure comes from the engine only (non-negotiable 5).
-// Card text (explain_steps, #73) and the run record (#79) come after
-// layout_ready and are not part of this module yet.
+// After layout_ready come the commune steps (stage 7c, #186): for the
+// commune left and the one moved to, the steps Apertus generated from their
+// official pages, one commune_steps event each. They are extra steps; the
+// engine's steps stay as they are. Card text (explain_steps, #73) and the
+// run record (#79) are not part of this module yet.
 //
 // startPlan checks what can fail before any event is sent (unconfirmed facts,
 // unknown pack), so the route can still answer with an HTTP error. Once
@@ -12,6 +15,7 @@
 import { evaluate, layout } from "@/lib/engine";
 import { factsHash } from "@/lib/run-record/manifest";
 import {
+  type CommuneSteps,
   ConfirmedFactSchema,
   type ConfirmedFact,
   type Evaluation,
@@ -24,10 +28,21 @@ import {
   type PlanRequest,
   StepDetailSchema,
 } from "@/lib/schemas";
+import { type CommuneStepsContext, communesOfMove } from "./commune-steps";
 
 export type PlanDeps = {
   /** Loads a pack; throws PackLoadError (`unknown_pack`) if there is none. */
   loadPack(id: string): Promise<LoadedPack>;
+  /**
+   * One commune's generated steps (lib/plan/commune-steps.ts); never throws
+   * for a commune that can't be read. Without it the plan has no commune
+   * steps.
+   */
+  communeSteps?(
+    commune: string,
+    role: "from" | "to",
+    ctx: CommuneStepsContext,
+  ): Promise<CommuneSteps>;
 };
 
 /** A fact in the request is not confirmed (422 `facts_unconfirmed`). */
@@ -56,7 +71,7 @@ export async function startPlan(
 
   if (req.packId === null) return aiDraftedEvents(facts);
   const loaded = await deps.loadPack(req.packId);
-  return ruleCheckedEvents(facts, loaded);
+  return ruleCheckedEvents(facts, loaded, deps);
 }
 
 const event = (e: PlanEvent): PlanEvent => PlanEventSchema.parse(e);
@@ -71,6 +86,7 @@ const factsLocked = (facts: readonly ConfirmedFact[]) =>
 async function* ruleCheckedEvents(
   facts: readonly ConfirmedFact[],
   { pack, packHash }: LoadedPack,
+  deps: PlanDeps,
 ): AsyncGenerator<PlanEvent> {
   yield factsLocked(facts);
   yield event({
@@ -90,6 +106,30 @@ async function* ruleCheckedEvents(
     titles: Object.fromEntries(pack.steps.map((s) => [s.id, s.title])),
     details: planDetails(pack, evaluation),
   });
+
+  if (!deps.communeSteps) return;
+  const ctx: CommuneStepsContext = {
+    facts,
+    phases: pack.phases.map((p) => p.id),
+    // The steps already in the plan, so Apertus doesn't repeat them.
+    planSteps: Object.fromEntries(
+      evaluation.decisions
+        .filter((d) => d.status !== "excluded")
+        .map((d) => [
+          d.stepId,
+          pack.steps.find((s) => s.id === d.stepId)?.title ?? d.stepId,
+        ]),
+    ),
+  };
+  // Both communes are read at once; their events keep the move's order.
+  const pending = communesOfMove(facts).map(({ commune, role }) =>
+    deps.communeSteps!(commune, role, ctx),
+  );
+  // A rejection is handled when its turn comes; none goes unhandled meanwhile.
+  for (const p of pending) p.catch(() => undefined);
+  for (const p of pending) {
+    yield event({ type: "commune_steps", commune: await p });
+  }
 }
 
 /**

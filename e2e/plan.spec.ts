@@ -114,6 +114,37 @@ test("builds the user's own plan from /api/plan after the intake (#69)", async (
   ).toBeVisible();
   await expect(steps.getByText("Before you move")).toBeVisible();
   await expect(steps.getByText(/More steps are on their way/)).toHaveCount(0);
+
+  // Then each commune's own steps, generated from its official pages (#186).
+  const leaving = steps.getByRole("region", { name: "Leaving Morges" });
+  const arriving = steps.getByRole("region", { name: "Arriving in Lausanne" });
+  await expect(
+    leaving.getByText(
+      "✎ Generated from Morges's official pages · quotes verified",
+    ),
+  ).toBeVisible();
+  await expect(
+    arriving.getByText(
+      "✎ Generated from Lausanne's official pages · quotes verified",
+    ),
+  ).toBeVisible();
+  const departure = leaving.getByRole("button", {
+    name: "Announce your departure from Morges",
+  });
+  await departure.click();
+  await expect(departure).toHaveAttribute("aria-expanded", "true");
+  const panel = page.locator(
+    `#${await departure.getAttribute("aria-controls")}`,
+  );
+  await expect(
+    panel.getByRole("heading", { name: "On the official page" }),
+  ).toBeVisible();
+  await expect(panel.getByText("Quote checked against the page")).toBeVisible();
+  await expect(panel.locator("blockquote").first()).toContainText(
+    "vous devez annoncer sans délai votre départ",
+  );
+  await departure.press("Escape");
+  await expect(departure).toHaveAttribute("aria-expanded", "false");
 });
 
 test("a step card opens with its details and closes with Esc", async ({
