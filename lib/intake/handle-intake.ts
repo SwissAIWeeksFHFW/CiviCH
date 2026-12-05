@@ -185,7 +185,7 @@ async function classify(
   for (const { id, value: raw } of value.facts) {
     const fact = pack.facts.find((f) => f.id === id);
     if (!fact || answered.has(id)) continue;
-    const checked = checkFactValue(fact, raw);
+    const checked = checkFactValue(fact, raw, deps.today);
     if (checked.ok) proposals.set(id, proposal(id, checked.value));
   }
 
@@ -225,7 +225,7 @@ async function recordFact(
     check: (v) => {
       if (v.factId !== fact.id) return `factId must be "${fact.id}".`;
       if (v.value === null) return null;
-      const checked = checkFactValue(fact, v.value);
+      const checked = checkFactValue(fact, v.value, deps.today);
       return checked.ok ? null : checked.problem;
     },
     signal: deps.signal,
@@ -236,7 +236,7 @@ async function recordFact(
     const next = nextQuestions(pack, req.facts);
     return { proposedFacts: [], next, done: next.length === 0 };
   }
-  const checked = checkFactValue(fact, value.value);
+  const checked = checkFactValue(fact, value.value, deps.today);
   const proposedFacts = checked.ok ? [proposal(fact.id, checked.value)] : [];
   const next = remaining(pack, req.facts, proposedFacts);
   return { proposedFacts, next, done: next.length === 0 };

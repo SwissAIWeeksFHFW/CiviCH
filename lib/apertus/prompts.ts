@@ -8,8 +8,8 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 
 export const PROMPTS = {
-  classifyRequest: "classify-request.v1.md",
-  recordFact: "record-fact.v1.md",
+  classifyRequest: "classify-request.v2.md",
+  recordFact: "record-fact.v2.md",
 } as const;
 export type PromptName = keyof typeof PROMPTS;
 
