@@ -87,7 +87,10 @@ export type IntakeState = {
   questions: Question[];
   /** Every question seen so far, for chip labels. */
   seen: Question[];
-  /** What the user wrote to describe the procedure, for (re)classifying. */
+  /**
+   * Everything the user typed, oldest first and newline-joined (widget
+   * answers are facts instead). Sent with the facts on every model turn.
+   */
   context: string;
   /**
    * The procedure's pack; null for one without a pack (AI-drafted tier,
@@ -662,8 +665,11 @@ export function intakeReducer(
 
       const question = openQuestion(state);
       if (state.mode === "live" && state.phase === "asking" && question) {
-        return withRequest({ ...state, entries: said }, "read", {
-          text: clip(action.text),
+        // The model reads the whole conversation each turn (#195), so an
+        // answer can also correct something said earlier.
+        const context = clip(`${state.context}\n${action.text}`);
+        return withRequest({ ...state, context, entries: said }, "read", {
+          text: context,
           packId: state.packId,
           facts: state.facts,
           answering: question,
