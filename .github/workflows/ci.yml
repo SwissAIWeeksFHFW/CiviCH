@@ -134,6 +134,8 @@ jobs:
       # Giulia's card text (#73): one explain_steps call per card, saved for
       # mock mode. Prints step ids and counts only.
       - name: Save Giulia's card text
+        # Independent of the intake step above; runs even when it fails.
+        if: ${{ !cancelled() }}
         env:
           APERTUS_LIVE: "1"
           CIVICH_RECORD: "1"
