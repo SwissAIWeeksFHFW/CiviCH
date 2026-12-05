@@ -13,6 +13,7 @@ import {
   type ConfirmedFact,
 } from "@/lib/schemas";
 import type { CommuneSources } from "@/lib/sources/commune-sources";
+import type { RankFocus } from "@/lib/sources/rank-links";
 
 /** The facts that name a commune, and the commune's role in the move. */
 export const COMMUNE_FACTS = {
@@ -21,7 +22,7 @@ export const COMMUNE_FACTS = {
 } as const satisfies Record<string, "from" | "to">;
 
 export type CommuneStepsDeps = {
-  getSources(commune: string): Promise<CommuneSources>;
+  getSources(commune: string, focus: RankFocus): Promise<CommuneSources>;
   generate(
     args: Omit<GenerateStepsArgs, "callTool" | "prompt">,
   ): Promise<CommuneStep[]>;
@@ -36,7 +37,7 @@ export type CommuneStepsContext = {
 
 /** The communes of the move in role order (from, then to); one per name. */
 export function communesOfMove(
-  facts: readonly ConfirmedFact[],
+  facts: readonly Pick<ConfirmedFact, "id" | "value">[],
 ): { commune: string; role: "from" | "to" }[] {
   const out: { commune: string; role: "from" | "to" }[] = [];
   for (const [id, role] of Object.entries(COMMUNE_FACTS)) {
@@ -51,6 +52,15 @@ export function communesOfMove(
     out.push({ commune, role });
   }
   return out;
+}
+
+/** From the permit fact: true with a permit, false with none, else unknown. */
+export function foreignNational(
+  facts: readonly Pick<ConfirmedFact, "id" | "value">[],
+): boolean | undefined {
+  const permit = facts.find((f) => f.id === "permit")?.value;
+  if (typeof permit !== "string") return undefined;
+  return permit !== "none";
 }
 
 export async function communeSteps(
@@ -75,7 +85,12 @@ export async function communeSteps(
 
   let sources: CommuneSources;
   try {
-    sources = await deps.getSources(commune);
+    sources = await deps.getSources(commune, {
+      role,
+      ...(foreignNational(ctx.facts) !== undefined && {
+        foreign: foreignNational(ctx.facts),
+      }),
+    });
   } catch {
     return result("failed");
   }

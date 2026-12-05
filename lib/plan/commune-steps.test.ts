@@ -5,6 +5,7 @@ import type { CommuneSources } from "@/lib/sources/commune-sources";
 import {
   communeSteps,
   communesOfMove,
+  foreignNational,
   type CommuneStepsContext,
   type CommuneStepsDeps,
 } from "./commune-steps";
@@ -85,6 +86,14 @@ describe("communesOfMove", () => {
   });
 });
 
+describe("foreignNational", () => {
+  it("reads the permit fact", () => {
+    expect(foreignNational([fact("permit", "B")])).toBe(true);
+    expect(foreignNational([fact("permit", "none")])).toBe(false);
+    expect(foreignNational([])).toBeUndefined();
+  });
+});
+
 describe("communeSteps", () => {
   const ok: CommuneSources = {
     ok: true,
@@ -95,15 +104,24 @@ describe("communeSteps", () => {
 
   it("returns the generated steps with the pages they quote", async () => {
     let asked: unknown;
+    let focus: unknown;
     const result = await communeSteps(
       "Lausanne",
       "to",
-      ctx,
-      deps(ok, async (args) => {
-        asked = args;
-        return [STEP];
-      }),
+      { ...ctx, facts: [...ctx.facts, fact("permit", "B")] },
+      {
+        getSources: async (_commune, f) => {
+          focus = f;
+          return ok;
+        },
+        generate: async (args) => {
+          asked = args;
+          return [STEP];
+        },
+      },
     );
+    // The pages are ranked for the role and the user.
+    expect(focus).toEqual({ role: "to", foreign: true });
     expect(result).toEqual({
       commune: "Lausanne",
       role: "to",

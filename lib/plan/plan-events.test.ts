@@ -3,12 +3,14 @@ import { describe, expect, it } from "vitest";
 import giuliaPlanJson from "@/fixtures/giulia-plan.json";
 import { evaluate, layout, loadPack, PackLoadError } from "@/lib/engine";
 import {
+  type CommuneSteps,
   type Fact,
   type PlanEvent,
   PlanEventSchema,
   type PlanRequest,
   PlanResultSchema,
 } from "@/lib/schemas";
+import type { CommuneStepsContext } from "./commune-steps";
 import {
   AI_DRAFTED_UNAVAILABLE,
   FactsUnconfirmedError,
@@ -142,6 +144,77 @@ describe("startPlan, rule-checked tier", () => {
     ).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(PackLoadError);
     expect((err as PackLoadError).errorCode).toBe("unknown_pack");
+  });
+});
+
+describe("startPlan, commune steps (#186)", () => {
+  const unreadable = (commune: string, role: "from" | "to"): CommuneSteps => ({
+    commune,
+    role,
+    status: "unreadable",
+    site: null,
+    pages: [],
+    steps: [],
+  });
+
+  it("adds one commune_steps event per commune after the layout", async () => {
+    const asked: { commune: string; role: string; ctx: CommuneStepsContext }[] =
+      [];
+    const events: PlanEvent[] = [];
+    const stream = await startPlan(request(giulia.manifest.facts), {
+      ...deps,
+      communeSteps: async (commune, role, ctx) => {
+        asked.push({ commune, role, ctx });
+        return unreadable(commune, role);
+      },
+    });
+    for await (const e of stream) events.push(e);
+
+    expect(events.map((e) => e.type)).toEqual([
+      "facts_locked",
+      "pack_loaded",
+      "rules_evaluated",
+      "layout_ready",
+      "commune_steps",
+      "commune_steps",
+    ]);
+    expect(
+      events.flatMap((e) =>
+        e.type === "commune_steps" ? [[e.commune.commune, e.commune.role]] : [],
+      ),
+    ).toEqual([
+      ["Morges", "from"],
+      ["Lausanne", "to"],
+    ]);
+    const ctx = asked[0]?.ctx;
+    expect(ctx?.phases).toEqual(["before_move", "after_move"]);
+    // Only the steps that are in the plan, by title.
+    const layoutIds = byType(events, "layout_ready")?.layout.nodes.map(
+      (n) => n.stepId,
+    );
+    expect(Object.keys(ctx?.planSteps ?? {}).sort()).toEqual(
+      [...(layoutIds ?? [])].sort(),
+    );
+  });
+
+  it("keeps the move's order when the second commune answers first", async () => {
+    const events: PlanEvent[] = [];
+    const stream = await startPlan(request(giulia.manifest.facts), {
+      ...deps,
+      communeSteps: (commune, role) =>
+        new Promise((resolve) =>
+          setTimeout(
+            () => resolve(unreadable(commune, role)),
+            role === "from" ? 20 : 0,
+          ),
+        ),
+    });
+    for await (const e of stream) events.push(e);
+    expect(
+      events.flatMap((e) =>
+        e.type === "commune_steps" ? [e.commune.role] : [],
+      ),
+    ).toEqual(["from", "to"]);
   });
 });
 

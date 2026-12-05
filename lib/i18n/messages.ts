@@ -247,6 +247,8 @@ export const messages = {
       online: "online",
       in_person: "in person",
       either: "online or in person",
+      post: "by post",
+      phone: "by phone",
     },
     /** "Official sources" card (Figma 57:664). */
     sourcesLabel: "Official sources",
@@ -254,6 +256,24 @@ export const messages = {
     sourcesIntro:
       "Every step above comes from an official page. Open one to read the same information straight from the authority.",
     sourceLink: "{host} · {title}",
+    /** Steps Apertus generated from a commune's own pages (#186). */
+    commune: {
+      fromTitle: "Leaving {commune}",
+      toTitle: "Arriving in {commune}",
+      tier: "✎ Generated from {commune}'s official pages · quotes verified",
+      reading: "Reading {commune}'s official pages…",
+      unreadable:
+        "⚠ Couldn't read {commune}'s website. Ask its population office what you need to do.",
+      failed:
+        "⚠ I couldn't check {commune}'s pages just now. Ask its population office what you need to do.",
+      nothingMore: "{commune}'s pages list nothing more for you.",
+      onPage: "On the official page",
+      quoteChecked: "Quote checked against the page",
+      dropped: "{n} statements were left out because they weren't on the page.",
+      droppedOne: "1 statement was left out because it wasn't on the page.",
+      readPages: "Pages read",
+      stepsLabel: "Steps from {commune}'s pages",
+    },
   },
 } as const;
 

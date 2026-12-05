@@ -55,6 +55,25 @@ describe("planStreamReducer", () => {
     expect(s.status).toBe("ready");
   });
 
+  it("keeps each commune's generated steps by role (#186)", () => {
+    const commune = (name: string, role: "from" | "to") => ({
+      commune: name,
+      role,
+      status: "unreadable" as const,
+      site: null,
+      pages: [],
+      steps: [],
+    });
+    const s = run(
+      ...events.map(ev),
+      ev({ type: "commune_steps", commune: commune("Morges", "from") }),
+      ev({ type: "commune_steps", commune: commune("Lausanne", "to") }),
+    );
+    expect(s.status).toBe("outline");
+    expect(s.communes.from?.commune).toBe("Morges");
+    expect(s.communes.to?.commune).toBe("Lausanne");
+  });
+
   it("keeps the layout when an error event comes after it", () => {
     const s = run(
       ...events.map(ev),

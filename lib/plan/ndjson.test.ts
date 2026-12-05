@@ -53,4 +53,21 @@ describe("toNdjsonStream", () => {
     await reader.cancel();
     expect(finished).toBe(true);
   });
+
+  it("drops an event still being computed when the reader cancels", async () => {
+    const onError = vi.fn();
+    async function* slow(): AsyncGenerator<PlanEvent> {
+      yield locked;
+      // Commune steps take a while; the browser goes away meanwhile.
+      await new Promise((r) => setTimeout(r, 30));
+      yield locked;
+    }
+    const reader = toNdjsonStream(slow(), onError).getReader();
+    await reader.read();
+    const pending = reader.read();
+    await reader.cancel();
+    await pending;
+    await new Promise((r) => setTimeout(r, 60));
+    expect(onError).not.toHaveBeenCalled();
+  });
 });

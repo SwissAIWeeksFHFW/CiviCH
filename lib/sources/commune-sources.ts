@@ -11,7 +11,7 @@ import {
   siteDomain,
 } from "./commune-site";
 import { extractLinks, htmlToText, pageTitle, type PageLink } from "./html";
-import { rankLinks } from "./rank-links";
+import { rankLinks, type RankFocus } from "./rank-links";
 import { ALLOW_ALL, parseRobots, type Robots } from "./robots";
 import { isAllowedUrl, type FetchedPage } from "./safe-fetch";
 
@@ -76,6 +76,8 @@ async function readRobots(
 export async function fetchCommuneSources(
   commune: string,
   deps: CommuneSourcesDeps,
+  /** Rank the pages for this role and user (#186). */
+  focus: RankFocus = {},
 ): Promise<CommuneSources> {
   const candidates = siteCandidates(commune);
   let blockedByRobots = false;
@@ -115,6 +117,7 @@ export async function fetchCommuneSources(
             robots.allows(l.url.pathname) &&
             !seen.has(l.url.href),
         ),
+        focus,
       );
 
     const pages: { page: FetchedPage; text: string }[] = [];

@@ -11,10 +11,12 @@ import {
   type FetchPage,
 } from "./commune-sources";
 import { createPageCache } from "./page-cache";
+import type { RankFocus } from "./rank-links";
 import { recordingFetchPage, replayFetchPage } from "./recording";
 import { httpsTransport, safeFetch } from "./safe-fetch";
 
 export type { CommuneSources, PageSnapshot } from "./commune-sources";
+export type { RankFocus } from "./rank-links";
 
 /** Pages are public and change rarely; keep them for an hour per URL. */
 const cache = createPageCache({
@@ -38,13 +40,15 @@ function fetchPageForEnv(): FetchPage {
 /** A commune's official pages for a move, or why they couldn't be read. */
 export async function getCommuneSources(
   commune: string,
+  focus: RankFocus = {},
   now: () => Date = () => new Date(),
 ): Promise<CommuneSources> {
   const started = Date.now();
-  const result = await fetchCommuneSources(commune, {
-    fetchPage: fetchPageForEnv(),
-    now,
-  });
+  const result = await fetchCommuneSources(
+    commune,
+    { fetchPage: fetchPageForEnv(), now },
+    focus,
+  );
   console.info(
     JSON.stringify({
       event: "sources.commune",
