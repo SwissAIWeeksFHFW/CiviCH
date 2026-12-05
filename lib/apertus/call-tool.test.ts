@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import {
   createApertus,
-  readNativeArguments,
   type ApertusLogEntry,
   type ToolCall,
 } from "./call-tool";
@@ -183,7 +182,7 @@ describe("callTool", () => {
       value: good,
     });
     expect(String(requests[1]?.request.messages.at(-1)?.content)).toContain(
-      "not valid JSON",
+      "not a valid JSON object",
     );
   });
 
@@ -207,8 +206,38 @@ describe("callTool", () => {
       meta: { attempts: 2 },
     });
     expect(String(requests[1]?.request.messages.at(-1)?.content)).not.toContain(
-      "not valid JSON",
+      "not a valid JSON object",
     );
+  });
+
+  it("accepts the call written in the message text (#159)", async () => {
+    const { apertus, requests } = setup(
+      textResponse('record_fact(factId="move_date", value="2027-03-01")'),
+    );
+    await expect(apertus.callTool(baseCall)).resolves.toMatchObject({
+      value: good,
+      meta: { attempts: 1 },
+    });
+    expect(requests).toHaveLength(1);
+  });
+
+  it("repairs a written call whose arguments fail the schema", async () => {
+    const { apertus, requests } = setup(
+      textResponse('record_fact(factId="move_date")'),
+      toolResponse(good),
+    );
+    await expect(apertus.callTool(baseCall)).resolves.toMatchObject({
+      value: good,
+    });
+    expect(requests[1]?.request.messages.slice(-2)).toEqual([
+      { role: "assistant", content: 'record_fact(factId="move_date")' },
+      {
+        role: "user",
+        content: expect.stringContaining(
+          "arguments for record_fact are invalid",
+        ),
+      },
+    ]);
   });
 
   it("repairs an answer without a tool call", async () => {
@@ -518,38 +547,5 @@ describe("callTool logging", () => {
       info.mockRestore();
       warn.mockRestore();
     }
-  });
-});
-
-describe("readNativeArguments", () => {
-  const args = { factId: "move_date", value: "2027-03-01" };
-  const call = JSON.stringify([{ record_fact: args }]);
-
-  it("reads the one call to the named tool", () => {
-    expect(
-      readNativeArguments(`<|tools_prefix|>${call}`, "record_fact"),
-    ).toEqual(args);
-  });
-
-  it("allows prose before the prefix and a closing suffix", () => {
-    expect(
-      readNativeArguments(
-        `I'll record that.<|tools_prefix|> ${call} <|tools_suffix|>`,
-        "record_fact",
-      ),
-    ).toEqual(args);
-  });
-
-  it.each([
-    ["no prefix", call],
-    ["another tool", `<|tools_prefix|>[{"other": {}}]`],
-    ["two calls", `<|tools_prefix|>[{"record_fact": {}}, {"record_fact": {}}]`],
-    ["no call", "<|tools_prefix|>[]"],
-    ["extra keys", `<|tools_prefix|>[{"record_fact": {}, "x": 1}]`],
-    ["broken JSON", '<|tools_prefix|>[{"record_fact": {'],
-    ["not an array", `<|tools_prefix|>{"record_fact": {}}`],
-    ["plain text call", 'record_fact(factId="move_date")'],
-  ])("rejects %s", (_, raw) => {
-    expect(readNativeArguments(raw, "record_fact")).toBeUndefined();
   });
 });

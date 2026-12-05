@@ -6,9 +6,9 @@
 // (network, 429, 5xx) happen below, in the transport.
 //
 // Arguments are normally a JSON object. Since 2026-12-05 the hosted endpoint
-// sometimes passes on Apertus' native tool-call text instead
-// (`<|tools_prefix|>[{"tool_name": {...}}]`); readNativeArguments reads that
-// form strictly, and everything else still goes through Zod (#159).
+// returns them in other wrappers too, in the tool call or in the message
+// text; readToolArguments unwraps them (never fixes values) and Zod still
+// checks the result (#159).
 //
 // Time: the whole call, repair and transport retries included, has one
 // deadline of DEADLINE_FACTOR × the timeout class (30 s short, 90 s long).
@@ -19,6 +19,7 @@
 import "server-only";
 import { z } from "zod";
 import { ApertusError, type ApertusErrorCode } from "./errors";
+import { readToolArguments } from "./tool-arguments";
 import {
   DEADLINE_FACTOR,
   MODEL_SETTINGS,
@@ -268,6 +269,23 @@ function readToolCall<S extends z.ZodType>(
   }
   if (!call) {
     const content = message?.content;
+    // The call written as text instead of a tool call (#159).
+    const written = content ? readToolArguments(content, name) : undefined;
+    if (content && written !== undefined) {
+      const problem = checkArguments(written, req);
+      if (problem.ok) return { ...problem, extraToolCalls: 0 };
+      return {
+        ok: false,
+        extraToolCalls: 0,
+        repair: [
+          { role: "assistant", content },
+          {
+            role: "user",
+            content: `The arguments for ${name} are invalid:\n${problem.text}\nCall ${name} again with corrected arguments.`,
+          },
+        ],
+      };
+    }
     return {
       ok: false,
       extraToolCalls: 0,
@@ -305,15 +323,17 @@ function findProblem<S extends z.ZodType>(
   rawArguments: string,
   req: ToolCall<S>,
 ): { ok: true; value: z.output<S> } | { ok: false; text: string } {
-  let json: unknown;
-  try {
-    json = JSON.parse(rawArguments);
-  } catch {
-    json = readNativeArguments(rawArguments, req.tool.name);
-    if (json === undefined) {
-      return { ok: false, text: "They are not valid JSON." };
-    }
+  const json = readToolArguments(rawArguments, req.tool.name);
+  if (json === undefined) {
+    return { ok: false, text: "They are not a valid JSON object." };
   }
+  return checkArguments(json, req);
+}
+
+function checkArguments<S extends z.ZodType>(
+  json: unknown,
+  req: ToolCall<S>,
+): { ok: true; value: z.output<S> } | { ok: false; text: string } {
   const parsed = req.tool.schema.safeParse(json);
   if (!parsed.success) {
     return { ok: false, text: z.prettifyError(parsed.error) };
@@ -321,40 +341,4 @@ function findProblem<S extends z.ZodType>(
   const extra = req.check?.(parsed.data);
   if (extra) return { ok: false, text: extra };
   return { ok: true, value: parsed.data };
-}
-
-const NATIVE_PREFIX = "<|tools_prefix|>";
-const NATIVE_SUFFIX = "<|tools_suffix|>";
-
-/**
- * Apertus' native tool-call text: optional prose, `<|tools_prefix|>`, a JSON
- * array of `{ "<tool name>": <arguments> }`, optional `<|tools_suffix|>`.
- * Returns the arguments of the one call to `name`, or undefined when the text
- * is anything else: another tool, several calls, extra keys, broken JSON.
- * The arguments are returned as written, never fixed up; Zod checks them.
- */
-export function readNativeArguments(
-  raw: string,
-  name: string,
-): unknown | undefined {
-  const start = raw.indexOf(NATIVE_PREFIX);
-  if (start === -1) return undefined;
-  let body = raw.slice(start + NATIVE_PREFIX.length).trim();
-  if (body.endsWith(NATIVE_SUFFIX)) {
-    body = body.slice(0, -NATIVE_SUFFIX.length).trim();
-  }
-  let calls: unknown;
-  try {
-    calls = JSON.parse(body);
-  } catch {
-    return undefined;
-  }
-  if (!Array.isArray(calls) || calls.length !== 1) return undefined;
-  const [call] = calls as unknown[];
-  if (typeof call !== "object" || call === null || Array.isArray(call)) {
-    return undefined;
-  }
-  const keys = Object.keys(call);
-  if (keys.length !== 1 || keys[0] !== name) return undefined;
-  return (call as Record<string, unknown>)[name];
 }
