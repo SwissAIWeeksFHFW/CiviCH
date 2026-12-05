@@ -45,6 +45,35 @@ function fakeTool(value: unknown) {
   return { callTool, calls };
 }
 
+/** Answers each tool by name, like fakeTool, for turns with several calls. */
+function fakeTools(byName: Record<string, unknown>) {
+  const calls: ToolCall<z.ZodType>[] = [];
+  const callTool = vi.fn(async (req: ToolCall<z.ZodType>) => {
+    calls.push(req);
+    const value = byName[req.tool.name];
+    if (value === undefined)
+      throw new Error(`unexpected tool ${req.tool.name}`);
+    const parsed = req.tool.schema.parse({
+      thinking: "fake",
+      ...(value as object),
+    });
+    const problem = req.check?.(parsed);
+    if (problem) throw new Error(`check failed: ${problem}`);
+    return {
+      value: parsed,
+      meta: {
+        tool: req.tool.name,
+        servedModel: "fake",
+        systemFingerprint: null,
+        attempts: 1,
+        latencyMs: 0,
+        usage: { promptTokens: 0, completionTokens: 0 },
+      },
+    };
+  }) as unknown as CallTool & ReturnType<typeof vi.fn>;
+  return { callTool, calls };
+}
+
 function deps(callTool: CallTool): IntakeDeps {
   return {
     callTool,
@@ -52,6 +81,7 @@ function deps(callTool: CallTool): IntakeDeps {
     prompts: {
       classifyRequest: "SYSTEM classify",
       recordFact: "SYSTEM record",
+      scopeTask: "SYSTEM scope",
     },
     today: "2026-12-04",
   };
@@ -200,21 +230,6 @@ describe("handleIntake: first turn (classify_request)", () => {
     });
   });
 
-  it("falls back to the AI-drafted tier when no pack matches", async () => {
-    const { res } = await run(
-      { text: "I want to become Swiss", facts: [] },
-      {
-        procedure: null,
-        confidence: 0.9,
-        facts: [],
-        restatement:
-          "You'd like to apply for Swiss citizenship. Is that right?",
-      },
-    );
-    expect(res.procedure?.packId).toBeNull();
-    expect(res).toMatchObject({ proposedFacts: [], next: [], done: true });
-  });
-
   it("rejects a procedure that is not a pack", async () => {
     await expect(
       run(
@@ -222,6 +237,167 @@ describe("handleIntake: first turn (classify_request)", () => {
         { ...giuliaClassified, procedure: "vd-taxes" },
       ),
     ).rejects.toThrow(/procedure must be null or one of: .*\bvd-moving\b/);
+  });
+});
+
+describe("handleIntake: AI-drafted tier (scope_task)", () => {
+  const unmatched = {
+    procedure: null,
+    confidence: 0.9,
+    facts: [],
+    restatement: "You'd like to declare your baby's birth. Is that right?",
+  };
+  const scoped = {
+    in_scope: true,
+    task: "Declare a birth in Vaud",
+    reason: null,
+    questions: [
+      {
+        factId: "born_abroad",
+        type: "boolean",
+        text: "Was your baby born abroad?",
+        why: "A birth abroad is declared through the Swiss representation.",
+        options: null,
+      },
+      {
+        factId: "parents_married",
+        type: "choice",
+        text: "Are the parents married?",
+        why: "Unmarried parents also declare paternity.",
+        options: ["married", "not married"],
+      },
+      {
+        factId: "birth_date",
+        type: "date",
+        text: "When was your baby born?",
+        why: "The declaration has a deadline from the birth.",
+        options: null,
+      },
+    ],
+    facts: [
+      { id: "born_abroad", value: false },
+      // Not one of the options: dropped, the question is asked.
+      { id: "parents_married", value: "yes" },
+    ],
+  };
+
+  it("scopes the procedure and drafts its questions when no pack matches", async () => {
+    const tools = fakeTools({
+      classify_request: unmatched,
+      scope_task: scoped,
+    });
+    const res = IntakeResponseSchema.parse(
+      await handleIntake(
+        { text: "We just had a baby in Lausanne", facts: [] },
+        deps(tools.callTool),
+      ),
+    );
+    expect(tools.calls.map((c) => c.tool.name)).toEqual([
+      "classify_request",
+      "scope_task",
+    ]);
+    expect(res.procedure).toEqual({
+      packId: null,
+      confidence: 0.9,
+      restatement: unmatched.restatement,
+      task: "Declare a birth in Vaud",
+    });
+    expect(res.proposedFacts).toEqual([
+      { id: "born_abroad", value: false, source: "user", confirmed: false },
+    ]);
+    expect(res.next.map((q) => q.factId)).toEqual([
+      "born_abroad",
+      "parents_married",
+      "birth_date",
+    ]);
+    expect(res.next[1]?.options).toEqual([
+      { value: "married", label: "married" },
+      { value: "not married", label: "not married" },
+    ]);
+    expect(res.done).toBe(false);
+    // The user's words go to Apertus as data only.
+    expect(tools.calls[1]?.messages[1]?.content).toContain(
+      JSON.stringify("We just had a baby in Lausanne"),
+    );
+  });
+
+  it("leaves out questions the user already answered", async () => {
+    const tools = fakeTools({
+      classify_request: unmatched,
+      scope_task: { ...scoped, facts: [] },
+    });
+    const res = await handleIntake(
+      {
+        text: "We just had a baby",
+        facts: [confirmed("birth_date", "2026-12-01")],
+      },
+      deps(tools.callTool),
+    );
+    expect(res.next.map((q) => q.factId)).toEqual([
+      "born_abroad",
+      "parents_married",
+    ]);
+  });
+
+  it("answers with a reply when the request is out of scope", async () => {
+    const tools = fakeTools({
+      classify_request: unmatched,
+      scope_task: {
+        in_scope: false,
+        task: "Sue my landlord",
+        reason: "I can help with procedures with public authorities in Vaud.",
+        questions: [],
+        facts: [],
+      },
+    });
+    const res = await handleIntake(
+      { text: "Help me sue my landlord", facts: [] },
+      deps(tools.callTool),
+    );
+    expect(res).toEqual({
+      clarify: "I can help with procedures with public authorities in Vaud.",
+      proposedFacts: [],
+      next: [],
+      done: false,
+    });
+  });
+
+  it("refuses drafted questions code can't ask", async () => {
+    const bad = (questions: unknown[]) =>
+      handleIntake(
+        { text: "baby", facts: [] },
+        deps(
+          fakeTools({
+            classify_request: unmatched,
+            scope_task: { ...scoped, questions, facts: [] },
+          }).callTool,
+        ),
+      );
+    await expect(
+      bad([{ ...scoped.questions[0], factId: "../etc" }]),
+    ).rejects.toThrow(/snake_case/);
+    await expect(
+      bad([{ ...scoped.questions[1], options: ["only one"] }]),
+    ).rejects.toThrow(/2 to 6 options/);
+  });
+
+  it("reads a typed answer to a drafted question with record_fact", async () => {
+    const question = {
+      factId: "born_abroad",
+      type: "boolean" as const,
+      text: "Was your baby born abroad?",
+      why: "A birth abroad is declared through the Swiss representation.",
+    };
+    const tools = fakeTools({
+      record_fact: { factId: "born_abroad", value: true },
+    });
+    const res = await handleIntake(
+      { text: "yes, in Paris", facts: [], packId: null, answering: question },
+      deps(tools.callTool),
+    );
+    expect(res.proposedFacts).toEqual([
+      { id: "born_abroad", value: true, source: "user", confirmed: false },
+    ]);
   });
 });
 

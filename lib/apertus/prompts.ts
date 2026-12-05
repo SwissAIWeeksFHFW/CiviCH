@@ -11,6 +11,10 @@ export const PROMPTS = {
   classifyRequest: "classify-request.v3.md",
   recordFact: "record-fact.v3.md",
   generateSteps: "generate-steps.v1.md",
+  scopeTask: "scope-task.v1.md",
+  planResearch: "plan-research.v1.md",
+  checkCoverage: "check-coverage.v1.md",
+  draftPlan: "draft-plan.v1.md",
 } as const;
 export type PromptName = keyof typeof PROMPTS;
 
