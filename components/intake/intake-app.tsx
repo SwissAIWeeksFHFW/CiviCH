@@ -28,6 +28,7 @@ import { HomeScreen, type IntakeStart } from "./home-screen";
 import { postIntake } from "./intake-api";
 import { initialIntakeState, intakeReducer, pendingAsk } from "./intake-flow";
 import { PromptInput } from "./prompt-input";
+import { WhyPopover } from "./why-popover";
 
 function firstMessage(start: IntakeStart): string {
   return start.kind === "text"
@@ -116,6 +117,11 @@ export function IntakeApp({ mock = false }: { mock?: boolean }) {
                   <AssistantMessage
                     key={entry.id}
                     text={entry.text}
+                    info={
+                      entry.ask?.kind === "question" ? (
+                        <WhyPopover why={entry.ask.question.why} />
+                      ) : null
+                    }
                     continued={state.entries[i - 1]?.role === "assistant"}
                   >
                     {entry === open &&

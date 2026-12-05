@@ -100,17 +100,6 @@ function PillForm({
   );
 }
 
-function Why({ why }: { why: string }) {
-  return (
-    <details className="text-sm text-muted-foreground">
-      <summary className="w-fit cursor-pointer rounded-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-        {t.why}
-      </summary>
-      <p className="mt-1">{why}</p>
-    </details>
-  );
-}
-
 export function AnswerWidget({
   question,
   onAnswer,
@@ -182,10 +171,5 @@ export function AnswerWidget({
       );
       break;
   }
-  return (
-    <div className="flex flex-col gap-3">
-      {widget}
-      <Why why={question.why} />
-    </div>
-  );
+  return widget;
 }

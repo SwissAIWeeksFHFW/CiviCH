@@ -9,9 +9,12 @@ import { messages } from "@/lib/i18n/messages";
 export function AssistantMessage({
   text,
   continued = false,
+  info,
   children,
 }: {
   text: string;
+  /** Inline after the text, e.g. the "Why I need this" button of a question. */
+  info?: ReactNode;
   /** Follows another assistant message: no second avatar, as in Figma. */
   continued?: boolean;
   children?: ReactNode;
@@ -34,6 +37,7 @@ export function AssistantMessage({
         <p className="text-chat whitespace-pre-line">
           <span className="sr-only">{messages.chat.assistant}: </span>
           {text}
+          {info}
         </p>
         {children}
       </div>
