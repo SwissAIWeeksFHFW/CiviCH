@@ -84,7 +84,12 @@ describe("POST /api/plan", () => {
     const res = await post({
       ...request,
       facts: [
-        { id: "to_municipality", value: "Fribourg", source: "user", confirmed: true },
+        {
+          id: "to_municipality",
+          value: "Fribourg",
+          source: "user",
+          confirmed: true,
+        },
       ],
     });
     expect(res.status).toBe(400);

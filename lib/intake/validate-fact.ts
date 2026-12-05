@@ -144,8 +144,10 @@ export function parseDateText(text: string, today: string): string | null {
     const year = numeric[3] === undefined ? undefined : Number(numeric[3]);
     return dated(year, Number(numeric[2]), Number(numeric[1]), today);
   }
-  const dayFirst = /^(\d{1,2})(?:st|nd|rd|th|er)? (?:of )?([a-z]+)\.?(?: (\d{4}))?$/.exec(s);
-  const monthFirst = /^([a-z]+)\.? (\d{1,2})(?:st|nd|rd|th)?(?: (\d{4}))?$/.exec(s);
+  const dayFirst =
+    /^(\d{1,2})(?:st|nd|rd|th|er)? (?:of )?([a-z]+)\.?(?: (\d{4}))?$/.exec(s);
+  const monthFirst =
+    /^([a-z]+)\.? (\d{1,2})(?:st|nd|rd|th)?(?: (\d{4}))?$/.exec(s);
   const [day, month, year] = dayFirst
     ? [dayFirst[1], dayFirst[2], dayFirst[3]]
     : monthFirst
@@ -153,7 +155,12 @@ export function parseDateText(text: string, today: string): string | null {
       : [];
   const m = month === undefined ? undefined : MONTHS[month];
   if (day === undefined || m === undefined) return null;
-  return dated(year === undefined ? undefined : Number(year), m, Number(day), today);
+  return dated(
+    year === undefined ? undefined : Number(year),
+    m,
+    Number(day),
+    today,
+  );
 }
 
 function shiftDays(iso: string, days: number): string {
@@ -203,7 +210,11 @@ export function otherCanton(text: string): string | null {
     if (padded.includes(` ${name} `)) return canton;
   }
   for (const word of text.split(/[^A-Za-z]+/)) {
-    if (word.length === 2 && word === word.toUpperCase() && ABBREVIATIONS.has(word)) {
+    if (
+      word.length === 2 &&
+      word === word.toUpperCase() &&
+      ABBREVIATIONS.has(word)
+    ) {
       return word;
     }
   }

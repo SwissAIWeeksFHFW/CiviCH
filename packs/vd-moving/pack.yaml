@@ -229,7 +229,8 @@ steps:
       and:
         - in: [{ var: permit }, [B, L]]
         - "==": [{ var: permit_expires_soon }, true]
-    after: [register_lausanne, register_other_commune, change_address_same_commune]
+    after:
+      [register_lausanne, register_other_commune, change_address_same_commune]
     # No fee: the only fee table snapshotted is Morges's, and the renewal
     # happens in the arrival commune.
     office: new_commune_controle_habitants
@@ -249,7 +250,8 @@ steps:
     phase: after_move
     applies_if:
       "==": [{ var: has_car }, true]
-    after: [register_lausanne, register_other_commune, change_address_same_commune]
+    after:
+      [register_lausanne, register_other_commune, change_address_same_commune]
     deadline:
       relative_to: move_date
       days: 14

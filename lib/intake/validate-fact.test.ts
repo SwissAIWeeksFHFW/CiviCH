@@ -88,7 +88,12 @@ describe("unusualDate", () => {
 describe("invalidFacts", () => {
   it("lists facts whose value can't be used", () => {
     const facts = [
-      { id: "to_municipality", value: "Fribourg", source: "user", confirmed: true },
+      {
+        id: "to_municipality",
+        value: "Fribourg",
+        source: "user",
+        confirmed: true,
+      },
       { id: "move_date", value: "2003-05-20", source: "user", confirmed: true },
       { id: "unknown", value: "x", source: "user", confirmed: true },
       { id: "from_municipality", value: null, source: "user", confirmed: true },
