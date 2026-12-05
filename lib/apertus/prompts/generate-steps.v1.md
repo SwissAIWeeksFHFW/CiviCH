@@ -15,7 +15,7 @@ Keep to the role. A commune's site has pages for people arriving and for people 
 Think first in `thinking` (private, never shown, at most 60 words): which pages are about this role and this user, and which steps they require. Then call `generate_steps` with at most 3 steps, most important first. Be brief: the user reads this on a phone. For each step:
 - `id`: short kebab-case, starting with the commune, e.g. "lausanne-announce-arrival".
 - `title`: short imperative, in the requested locale, e.g. "Announce your arrival in Lausanne".
-- `summary`: one or two sentences in the requested locale, to the user ("you").
+- `summary`: one or two sentences in the requested locale, to the user ("you"): what to do and with which office. Never put a deadline, fee, number or document list in the title or summary: those go in their own fields, where code checks them against the page.
 - `phase`: one of the plan's phase ids (before or after the move).
 - `office`: the office named on the page (keep its official name, e.g. "Office de la population").
 - `how`: "in_person", "online", "post", "phone", or null if the page doesn't say.

@@ -5,7 +5,7 @@ import type { PageSnapshot } from "@/lib/sources/commune-sources";
 import type { CallTool } from "./explain-steps";
 import {
   buildGenerateMessages,
-  checkPhases,
+  checkSteps,
   type GenerateStepsArgs,
   type GenerateStepsLogEntry,
   type GenerateStepsOutput,
@@ -255,12 +255,25 @@ describe("generateCommuneSteps", () => {
 
   it("asks for a repair when a step's phase is not in the plan", () => {
     const out = { thinking: "", steps: [step({ phase: "someday" })] };
-    expect(checkPhases(out, ["before_move", "after_move"])).toMatch(
+    expect(checkSteps(out, ["before_move", "after_move"])).toMatch(
       /before_move/,
     );
-    expect(checkPhases({ thinking: "", steps: [step()] }, ["after_move"])).toBe(
+    expect(checkSteps({ thinking: "", steps: [step()] }, ["after_move"])).toBe(
       null,
     );
+  });
+
+  it("asks for a repair when a summary states a figure", () => {
+    for (const summary of [
+      "Announce it within eight days of leaving.",
+      "Pay CHF 20 at the counter.",
+    ]) {
+      expect(
+        checkSteps({ thinking: "", steps: [step({ summary })] }, [
+          "after_move",
+        ]),
+      ).toMatch(/must not contain numbers/);
+    }
   });
 });
 

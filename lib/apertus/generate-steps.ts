@@ -97,16 +97,30 @@ export type GenerateStepsLogEntry = {
   droppedClaims: number;
 };
 
-/** The repair message for what the schema can't express. */
-export function checkPhases(
+/**
+ * The repair message for what the schema can't express: phases from the
+ * plan, and no figures in the free text (a deadline or fee there would
+ * escape the quote check).
+ */
+export function checkSteps(
   out: GenerateStepsOutput,
   phases: readonly string[],
 ): string | null {
-  const bad = out.steps.filter((s) => !phases.includes(s.phase));
-  return bad.length === 0
-    ? null
-    : `every step's phase must be one of ${JSON.stringify(phases)}`;
+  if (out.steps.some((s) => !phases.includes(s.phase))) {
+    return `every step's phase must be one of ${JSON.stringify(phases)}`;
+  }
+  if (out.steps.some((s) => FIGURE.test(`${s.title} ${s.summary}`))) {
+    return (
+      "titles and summaries must not contain numbers, deadlines or fees; " +
+      "put them in the deadline and fee fields with their quotes"
+    );
+  }
+  return null;
 }
+
+/** A digit, or a number of days, weeks or months written out. */
+const FIGURE =
+  /\d|\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|twenty|thirty)\s+(days?|weeks?|months?)\b/i;
 
 /**
  * One Apertus call for one commune; returns the steps whose evidence passed
@@ -122,7 +136,7 @@ export async function generateCommuneSteps(
     messages: buildGenerateMessages(args),
     timeout: "long",
     signal: args.signal,
-    check: (out) => checkPhases(out, args.phases),
+    check: (out) => checkSteps(out, args.phases),
   });
 
   const snapshots = Object.fromEntries(args.pages.map((p) => [p.id, p.text]));
