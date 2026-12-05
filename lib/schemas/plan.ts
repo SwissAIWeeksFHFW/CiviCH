@@ -1,4 +1,5 @@
 // Co-authored-by: Claude Code <noreply@anthropic.com>
+import { CommuneStepsSchema } from "./commune";
 import { z } from "zod";
 import { IdSchema, PackIdSchema, Sha256Schema, TierSchema } from "./common";
 import { CardTextSchema, TipSchema } from "./card";
@@ -125,8 +126,9 @@ export type PlanResult = z.infer<typeof PlanResultSchema>;
 
 /**
  * One line of the /api/plan NDJSON stream. Order: facts_locked → pack_loaded →
- * rules_evaluated (rule-checked only) → layout_ready → card_explained × n →
- * run_record_ready; error may appear at any point.
+ * rules_evaluated (rule-checked only) → layout_ready → card_explained × n
+ * and commune_steps × 0–2, interleaved → run_record_ready; error may appear
+ * at any point.
  */
 export const PlanEventSchema = z.discriminatedUnion("type", [
   z.object({
@@ -156,6 +158,11 @@ export const PlanEventSchema = z.discriminatedUnion("type", [
     type: z.literal("card_explained"),
     card: CardTextSchema,
     cached: z.boolean(),
+  }),
+  z.object({
+    /** Steps generated from one commune's official pages (stage 7c). */
+    type: z.literal("commune_steps"),
+    commune: CommuneStepsSchema,
   }),
   z.object({
     type: z.literal("run_record_ready"),

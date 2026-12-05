@@ -372,3 +372,63 @@ describe("CachedCardSchema", () => {
     ).toBe(false);
   });
 });
+
+describe("commune_steps event", () => {
+  const page = {
+    id: "lausanne-web-1",
+    url: "https://www.lausanne.ch/prestations/controle-des-habitants/arrivee.html",
+    title: "Arrivée",
+    fetched: "2026-12-05T10:00:00.000Z",
+    sha256: "a".repeat(64),
+    text: "Vous devez annoncer votre arrivée dans les 8 jours.",
+  };
+  const step = {
+    id: "lausanne-register-arrival",
+    commune: "Lausanne",
+    role: "to",
+    title: "Register your arrival in Lausanne",
+    summary: "Announce your arrival at the Contrôle des habitants.",
+    phase: "after_move",
+    office: "Contrôle des habitants",
+    how: "in_person",
+    deadline: {
+      text: "Within 8 days",
+      source_id: "lausanne-web-1",
+      quote: "dans les 8 jours",
+    },
+    fee: null,
+    documents: [],
+    evidence: [
+      { source_id: "lausanne-web-1", quote: "annoncer votre arrivée" },
+    ],
+    droppedClaims: 0,
+  };
+  const event = {
+    type: "commune_steps",
+    commune: {
+      commune: "Lausanne",
+      role: "to",
+      status: "ok",
+      site: "https://www.lausanne.ch",
+      pages: [page],
+      steps: [step],
+    },
+  };
+
+  it("parses a commune's generated steps", () => {
+    expect(PlanEventSchema.parse(event)).toEqual(event);
+  });
+
+  it("requires at least one quote per step and https pages", () => {
+    const bad = (commune: object) =>
+      PlanEventSchema.safeParse({
+        ...event,
+        commune: { ...event.commune, ...commune },
+      }).success;
+    expect(bad({ steps: [{ ...step, evidence: [] }] })).toBe(false);
+    expect(bad({ pages: [{ ...page, url: "http://www.lausanne.ch/" }] })).toBe(
+      false,
+    );
+    expect(bad({ status: "unreadable", pages: [], steps: [] })).toBe(true);
+  });
+});
