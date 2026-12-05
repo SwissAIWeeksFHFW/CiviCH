@@ -16,7 +16,8 @@
  *   pnpm dev                                   # with CIVICH_RECORD=1 or CIVICH_MOCK=1
  *   pnpm intake:giulia [http://localhost:3000]
  *
- * Prints fact ids and response codes only; exit 1 on any failure.
+ * Prints fact ids and response codes, and on a mismatch Giulia's expected and
+ * read values (synthetic, never real data). Exit 1 on any failure.
  */
 import { z } from "zod";
 
@@ -158,10 +159,11 @@ async function main() {
     ({ facts, res } = await answer(facts, question));
   }
 
-  // Values stay out of the output; only the ids that differ are named.
+  // Giulia is synthetic, so naming her values is safe.
   const wrong = Object.entries(EXPECTED)
-    .filter(([id, v]) => facts.find((f) => f.id === id)?.value !== v)
-    .map(([id]) => id);
+    .map(([id, v]) => ({ id, v, got: facts.find((f) => f.id === id)?.value }))
+    .filter(({ v, got }) => got !== v)
+    .map(({ id, v, got }) => `${id} (expected ${v}, got ${String(got)})`);
   if (wrong.length > 0) {
     throw new TurnError(`facts differ from Giulia's: ${wrong.join(", ")}`);
   }
