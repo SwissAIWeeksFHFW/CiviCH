@@ -33,6 +33,17 @@ function withinLimits(value: FactValue): boolean {
   return true;
 }
 
+/** Most facts a request may carry (/api/intake, /api/plan). */
+export const FACTS_MAX = 100;
+
+/** A fact as the browser sends it, with its value capped. */
+export const BoundedFactSchema = FactSchema.refine(
+  (f) => withinLimits(f.value),
+  {
+    message: `fact values are at most ${FACT_TEXT_MAX} characters, lists at most ${FACT_LIST_MAX} items`,
+  },
+);
+
 const questionText = z.string().min(1).max(QUESTION_TEXT_MAX);
 
 /** A Question as the browser sends it back, with every string capped. */
@@ -52,13 +63,7 @@ export const IntakeRequestSchema = z.strictObject({
   /** The user's words, or the label of the widget answer they picked. */
   text: z.string().trim().min(1).max(INTAKE_TEXT_MAX),
   /** Everything the browser holds; only confirmed facts decide anything. */
-  facts: z
-    .array(
-      FactSchema.refine((f) => withinLimits(f.value), {
-        message: `fact values are at most ${FACT_TEXT_MAX} characters, lists at most ${FACT_LIST_MAX} items`,
-      }),
-    )
-    .max(100),
+  facts: z.array(BoundedFactSchema).max(FACTS_MAX),
   /**
    * Absent on the first turn: the server classifies the request. A pack id
    * (or null for the AI-drafted tier) once the procedure is known.

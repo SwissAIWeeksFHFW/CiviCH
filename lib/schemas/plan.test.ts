@@ -4,8 +4,13 @@ import {
   ApiErrorSchema,
   type CardText,
   type PlanLayout,
+  CACHED_CARDS_MAX,
+  FACT_TEXT_MAX,
+  FACTS_MAX,
   PlanEventSchema,
+  PlanRequestSchema,
   PlanResultSchema,
+  PROCEDURE_MAX,
 } from "@/lib/schemas";
 import {
   justificationExample,
@@ -107,5 +112,67 @@ describe("ApiErrorSchema", () => {
   it("parses a typed error body", () => {
     const body = { error: { code: "unknown_pack", message: "No such pack." } };
     expect(ApiErrorSchema.parse(body)).toEqual(body);
+  });
+});
+
+describe("PlanRequestSchema", () => {
+  const fact = { id: "has_dog", value: true, source: "user", confirmed: true };
+  const request = {
+    packId: "vd-moving",
+    procedure: "vd-moving",
+    facts: [fact],
+  };
+
+  it("accepts a rule-checked and an AI-drafted request", () => {
+    expect(PlanRequestSchema.safeParse(request).success).toBe(true);
+    expect(
+      PlanRequestSchema.safeParse({
+        packId: null,
+        procedure: "Become Swiss",
+        facts: [],
+        cachedCards: [card],
+        locale: "fr-CH",
+      }).success,
+    ).toBe(true);
+  });
+
+  it("leaves unconfirmed facts to the route (422, not 400)", () => {
+    expect(
+      PlanRequestSchema.safeParse({
+        ...request,
+        facts: [{ ...fact, confirmed: false }],
+      }).success,
+    ).toBe(true);
+  });
+
+  it.each([
+    ["no packId", { procedure: "x", facts: [] }],
+    ["an invalid packId", { ...request, packId: "VD Moving" }],
+    ["an empty procedure", { ...request, procedure: "  " }],
+    [
+      "a long procedure",
+      { ...request, procedure: "p".repeat(PROCEDURE_MAX + 1) },
+    ],
+    ["an unknown key", { ...request, extra: 1 }],
+    [
+      "too many facts",
+      { ...request, facts: Array.from({ length: FACTS_MAX + 1 }, () => fact) },
+    ],
+    [
+      "a fact value over the limit",
+      {
+        ...request,
+        facts: [{ ...fact, value: "v".repeat(FACT_TEXT_MAX + 1) }],
+      },
+    ],
+    [
+      "too many cached cards",
+      {
+        ...request,
+        cachedCards: Array.from({ length: CACHED_CARDS_MAX + 1 }, () => card),
+      },
+    ],
+  ])("refuses %s", (_, body) => {
+    expect(PlanRequestSchema.safeParse(body).success).toBe(false);
   });
 });
