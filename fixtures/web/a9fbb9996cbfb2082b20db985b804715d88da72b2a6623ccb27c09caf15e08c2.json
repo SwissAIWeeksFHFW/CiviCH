@@ -1,0 +1,8 @@
+{
+  "url": "https://www.lausanne.ch/robots.txt",
+  "recorded": "2026-12-05",
+  "finalUrl": "https://www.lausanne.ch/robots.txt",
+  "status": 200,
+  "contentType": "text/plain;charset=UTF-8",
+  "body": "User-agent: *\nSitemap: https://www.lausanne.ch/sitemap.xml\nAllow: https://my.lausanne.ch/budget-participatif\nDisallow: https://my.lausanne.ch/\nDisallow: https://www.lausanne.ch/en/\nDisallow: https://www.lausanne.ch/de/"
+}
