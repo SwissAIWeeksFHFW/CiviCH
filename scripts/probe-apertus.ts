@@ -16,17 +16,26 @@
  * unreachable endpoint or rejected key.
  */
 import { createHash } from "node:crypto";
+import { pathToFileURL } from "node:url";
 import { crc32, deflateSync } from "node:zlib";
 import { z } from "zod";
 
 const USER_AGENT = "civich-probe/0.1";
 const TEXT_LIMIT = 200;
 const REPEATS = 5;
+// Per request; matches the 1024 px image budget. A hung call becomes an
+// error row instead of stalling the run, so partial results still print.
+const REQUEST_TIMEOUT_MS = 60_000;
 const SAFE_HEADER = /^(x-ratelimit|retry-after|x-request-id)/i;
 
 // --- configuration --------------------------------------------------------
 
-if (process.env.CIVICH_MOCK === "1") {
+// Run only when executed directly, so tests can import the pure helpers.
+const IS_ENTRY =
+  process.argv[1] !== undefined &&
+  import.meta.url === pathToFileURL(process.argv[1]).href;
+
+if (IS_ENTRY && process.env.CIVICH_MOCK === "1") {
   console.log("probe skipped: mock mode (CIVICH_MOCK=1)");
   process.exit(0);
 }
@@ -34,7 +43,7 @@ if (process.env.CIVICH_MOCK === "1") {
 const missing = ["APERTUS_BASE_URL", "APERTUS_API_KEY", "APERTUS_MODEL"].filter(
   (name) => !process.env[name],
 );
-if (missing.length > 0) {
+if (IS_ENTRY && missing.length > 0) {
   console.error(`probe aborted: missing ${missing.join(", ")}`);
   process.exit(1);
 }
@@ -98,7 +107,22 @@ type CallResult = {
   chat: ChatResponse | null;
 };
 
-const latencies = new Map<Category, number[]>();
+/** Per-category latency samples (successful calls) and failed-call counts. */
+export type LatencyStats = {
+  samples: number[];
+  timeouts: number;
+  errors: number;
+};
+const latencies = new Map<Category, LatencyStats>();
+
+function latencyStats(category: Category): LatencyStats {
+  let stats = latencies.get(category);
+  if (!stats) {
+    stats = { samples: [], timeouts: 0, errors: 0 };
+    latencies.set(category, stats);
+  }
+  return stats;
+}
 let callCount = 0;
 
 function headers(): Record<string, string> {
@@ -116,12 +140,31 @@ async function request(
 ): Promise<CallResult> {
   callCount += 1;
   const started = performance.now();
-  const response = await fetch(`${BASE_URL}${path}`, {
-    method: init.method,
-    headers: headers(),
-    body: init.body ? JSON.stringify(init.body) : undefined,
-  });
-  const text = await response.text();
+  let response: Response;
+  let text: string;
+  try {
+    response = await fetch(`${BASE_URL}${path}`, {
+      method: init.method,
+      headers: headers(),
+      body: init.body ? JSON.stringify(init.body) : undefined,
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+    text = await response.text();
+  } catch (error) {
+    // Status 0 = no HTTP response (timeout or network error).
+    if (category !== "other") {
+      const stats = latencyStats(category);
+      if (failureType(error) === "timeout") stats.timeouts += 1;
+      else stats.errors += 1;
+    }
+    return {
+      status: 0,
+      ms: Math.round(performance.now() - started),
+      body: { error: { type: failureType(error) } },
+      headers: new Headers(),
+      chat: null,
+    };
+  }
   const ms = Math.round(performance.now() - started);
   let body: unknown = null;
   try {
@@ -130,10 +173,10 @@ async function request(
     body = null;
   }
   const parsed = ChatResponse.safeParse(body);
-  if (response.ok && category !== "other") {
-    const list = latencies.get(category) ?? [];
-    list.push(ms);
-    latencies.set(category, list);
+  if (category !== "other") {
+    const stats = latencyStats(category);
+    if (response.ok) stats.samples.push(ms);
+    else stats.errors += 1;
   }
   return {
     status: response.status,
@@ -152,8 +195,22 @@ function chat(body: object, category: Category = "other") {
   );
 }
 
+function failureType(error: unknown): string {
+  return error instanceof Error && error.name === "TimeoutError"
+    ? "timeout"
+    : "network";
+}
+
 /** Time to first content/tool delta in a streamed response. */
 async function timeToFirstToken(body: object): Promise<string> {
+  try {
+    return await streamTimeToFirstToken(body);
+  } catch (error) {
+    return `no response (${failureType(error)})`;
+  }
+}
+
+async function streamTimeToFirstToken(body: object): Promise<string> {
   callCount += 1;
   const started = performance.now();
   const response = await fetch(`${BASE_URL}/chat/completions`, {
@@ -165,6 +222,7 @@ async function timeToFirstToken(body: object): Promise<string> {
       stream: true,
       ...body,
     }),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
   if (!response.ok || !response.body) {
     await response.body?.cancel();
@@ -214,6 +272,8 @@ function short(text: string | null | undefined): string {
 
 function errorSummary(result: CallResult): string {
   const parsed = ErrorBody.safeParse(result.body);
+  if (result.status === 0)
+    return `no response (${parsed.success ? parsed.data.error.type : "network"})`;
   const parts = [`HTTP ${result.status}`];
   if (parsed.success) {
     if (parsed.data.error.code != null)
@@ -244,13 +304,45 @@ function fingerprint(result: CallResult): string {
   return createHash("sha256").update(payload).digest("hex").slice(0, 12);
 }
 
-function percentile(values: number[], p: number): number {
+export function percentile(values: number[], p: number): number {
   const sorted = [...values].sort((a, b) => a - b);
   const index = Math.min(
     sorted.length - 1,
     Math.ceil((p / 100) * sorted.length) - 1,
   );
   return sorted[Math.max(0, index)] ?? 0;
+}
+
+/**
+ * Row 9 verdict. Failed calls never drop out silently: a timeout (60 s,
+ * above every budget) means "over budget"; any other failed call, or a
+ * category without samples, means "incomplete".
+ */
+export function latencyVerdict(
+  budgets: readonly { stats: LatencyStats; limitMs: number }[],
+): "within budget" | "over budget" | "incomplete" {
+  if (budgets.some(({ stats }) => stats.timeouts > 0)) return "over budget";
+  if (
+    budgets.some(({ stats }) => stats.errors > 0 || stats.samples.length === 0)
+  )
+    return "incomplete";
+  return budgets.every(
+    ({ stats, limitMs }) => percentile(stats.samples, 95) < limitMs,
+  )
+    ? "within budget"
+    : "over budget";
+}
+
+/** Notes cell, e.g. "text 11 ok / 1 timeout, p95 840 ms". */
+export function latencyNote(category: string, stats: LatencyStats): string {
+  const counts = [`${stats.samples.length} ok`];
+  if (stats.timeouts > 0) counts.push(`${stats.timeouts} timeout`);
+  if (stats.errors > 0) counts.push(`${stats.errors} error`);
+  const p95 =
+    stats.samples.length > 0
+      ? `${percentile(stats.samples, 95)} ms`
+      : "no data";
+  return `${category} ${counts.join(" / ")}, p95 ${p95}`;
 }
 
 // --- synthetic test images ------------------------------------------------
@@ -399,9 +491,9 @@ function toolVerdict(result: CallResult): string {
       .object({ fact_id: z.enum(["move_date", "has_dog"]), value: z.string() })
       .strict()
       .safeParse(args).success;
-    return valid ? "supported (valid args)" : "supported (args fail schema)";
+    return valid ? "supported (valid args)" : "invalid (args fail schema)";
   } catch {
-    return "supported (args not JSON)";
+    return "invalid (args not JSON)";
   }
 }
 
@@ -434,6 +526,10 @@ async function main() {
   } catch (error) {
     const name = error instanceof Error ? error.name : "Error";
     console.error(`probe aborted: endpoint unreachable (${name})`);
+    process.exit(1);
+  }
+  if (models.status === 0) {
+    console.error(`probe aborted: endpoint ${errorSummary(models)}`);
     process.exit(1);
   }
   if (models.status === 401 || models.status === 403) {
@@ -535,11 +631,18 @@ async function main() {
     { ...TOOL_BODY, tools: [RECORD_FACT, ASK_OFFICE] },
     "tool",
   );
+  // "supported" only when the args parse and match the schema.
+  const toolModes = [forced, required, auto, twoTools].map(toolVerdict);
+  const forcedKind = toolModes[0]?.split(" ")[0] ?? "?";
   row(
     "4",
     "Tool calling",
-    toolVerdict(forced).split(" ")[0] ?? "?",
-    `forced: ${toolVerdict(forced)}; required: ${toolVerdict(required)}; auto: ${toolVerdict(auto)}; 2 tools forced: ${toolVerdict(twoTools)}`,
+    forcedKind !== "supported"
+      ? forcedKind
+      : toolModes.every((v) => v.startsWith("supported"))
+        ? "supported"
+        : "partial",
+    `forced: ${toolModes[0]}; required: ${toolModes[1]}; auto: ${toolModes[2]}; 2 tools forced: ${toolModes[3]}`,
   );
   detail("4. Tool calling", [
     `forced: ${outcome(forced)}`,
@@ -699,7 +802,11 @@ async function main() {
   row(
     "8",
     "Thinking mode",
-    reasoningMarker(text) === "none" ? "off by default" : "on",
+    !text.chat
+      ? "error"
+      : reasoningMarker(text) === "none"
+        ? "off by default"
+        : "on",
     thinkingNotes,
   );
   detail("8. Thinking", thinkingLines);
@@ -707,18 +814,29 @@ async function main() {
   // 9. Latency + TTFT
   const ttftText = await timeToFirstToken(TEXT_BODY);
   const ttftTool = await timeToFirstToken(TOOL_BODY);
-  const latencyLines = [...latencies.entries()].map(
-    ([category, values]) =>
-      `${category}: n=${values.length}, p50=${percentile(values, 50)} ms, p95=${percentile(values, 95)} ms, max=${Math.max(...values)} ms`,
-  );
-  const p95 = (c: Category) => percentile(latencies.get(c) ?? [], 95);
-  const withinBudget =
-    p95("text") < 20_000 && p95("tool") < 20_000 && p95("image-1024") < 60_000;
+  const latencyLines = [...latencies.entries()].map(([category, stats]) => {
+    const { samples } = stats;
+    const spread =
+      samples.length > 0
+        ? `, p50=${percentile(samples, 50)} ms, max=${Math.max(...samples)} ms`
+        : "";
+    return `${latencyNote(category, stats)}${spread}`;
+  });
+  const budgets: [Category, number][] = [
+    ["text", 20_000],
+    ["tool", 20_000],
+    ["image-1024", 60_000],
+  ];
+  const budgeted = budgets.map(([c, limitMs]) => ({
+    category: c,
+    stats: latencyStats(c),
+    limitMs,
+  }));
   row(
     "9",
     "Latency",
-    withinBudget ? "within budget" : "over budget",
-    `p95 text ${p95("text")} ms, tool ${p95("tool")} ms, image-1024 ${p95("image-1024")} ms; TTFT text ${ttftText}`,
+    latencyVerdict(budgeted),
+    `${budgeted.map(({ category, stats }) => latencyNote(category, stats)).join("; ")}; TTFT text ${ttftText}`,
   );
   detail("9. Latency", [
     ...latencyLines,
@@ -762,7 +880,11 @@ async function main() {
   row(
     "11",
     "Rate limits",
-    statuses["429"] ? "throttled in burst" : "burst ok",
+    statuses["429"]
+      ? "throttled in burst"
+      : statuses["200"] === burst.length
+        ? "burst ok"
+        : "error",
     `10 concurrent: ${JSON.stringify(statuses)}; headers: ${limitHeaders.join(", ") || "none"}`,
   );
   detail("11. Rate limits", [
@@ -790,8 +912,10 @@ async function main() {
   );
 }
 
-main().catch((error: unknown) => {
-  const name = error instanceof Error ? error.name : "Error";
-  console.error(`probe failed: ${name}`);
-  process.exit(1);
-});
+if (IS_ENTRY) {
+  main().catch((error: unknown) => {
+    const name = error instanceof Error ? error.name : "Error";
+    console.error(`probe failed: ${name}`);
+    process.exit(1);
+  });
+}
