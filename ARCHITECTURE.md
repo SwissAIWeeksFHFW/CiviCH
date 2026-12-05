@@ -296,6 +296,7 @@ All routes: `POST`, JSON body validated by Zod, Node runtime, no cookies, no ses
 | 413 | `image_too_large` | Image over the size limit (after client resize it should be well under ~2 MB) |
 | 422 | `model_output_invalid` | Tool result still invalid after the repair retry |
 | 422 | `facts_unconfirmed` | `/api/plan` got a fact with `confirmed: false` |
+| 500 | `internal_error` | Anything unexpected; the message is fixed text, never details |
 | 502 | `apertus_error` | Upstream returned an error |
 | 503 | `apertus_unavailable` | Upstream unreachable after retries; the UI offers demo mode |
 | 504 | `apertus_timeout` | Upstream timed out |
