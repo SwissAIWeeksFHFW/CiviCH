@@ -78,8 +78,6 @@ export const messages = {
     thinking: "Thinking…",
     clarify:
       "I'm not sure which procedure you mean. Could you tell me a bit more?",
-    noPack:
-      "I don't have checked rules for this procedure yet, so I can't build your steps for it.",
     begin:
       "Let's start. A few questions, so I only show the steps that apply to you.",
     typedOffline:
@@ -234,6 +232,11 @@ export const messages = {
       error: "I couldn't build your plan.",
       unknownPack: "I don't have checked rules for this procedure.",
       retry: "Try again",
+      /** AI-drafted tier (#78): what Apertus is reading. */
+      researchKnown: "Looking through the official pages I know…",
+      researchWeb: "Searching official websites (ch.ch, vd.ch, admin.ch)…",
+      researchDrafting: "Writing your plan from {n} official pages…",
+      researchDraftingOne: "Writing your plan from 1 official page…",
     },
     /** Expanded card (Figma 38:863). */
     whatToDo: "What to do",
@@ -273,6 +276,20 @@ export const messages = {
       droppedOne: "1 statement was left out because it wasn't on the page.",
       readPages: "Pages read",
       stepsLabel: "Steps from {commune}'s pages",
+    },
+    /** A plan Apertus drafted for a procedure without a pack (#78). */
+    drafted: {
+      tier: "✎ AI-drafted · not rule-checked",
+      intro:
+        "I have no checked rules for this procedure, so I wrote these steps from official pages. Quotes are checked against the pages, but the steps themselves are not: confirm each one with the office named on it.",
+      reasoningLabel: "How I built this plan",
+      confirmWith: "Confirm with: {office}",
+      noQuote:
+        "I couldn't find this on an official page. Ask {office} whether you need to do it.",
+      searchedWeb: "Includes pages I found on official websites for you.",
+      readPages: "Pages I read",
+      stepsLabel: "AI-drafted steps, in order",
+      empty: "I couldn't draft any steps from the official pages I found.",
     },
   },
 } as const;

@@ -244,14 +244,101 @@ describe("intakeReducer, live mode", () => {
     );
   });
 
-  it("says when a procedure has no pack", () => {
-    const s = reply(started, {
-      procedure: { packId: null, confidence: 0.9, restatement: "Marriage." },
-      proposedFacts: [],
-      next: [],
-      done: true,
+  describe("a procedure without a pack (AI-drafted tier)", () => {
+    const bornAbroad = q("born_abroad", "boolean");
+    const birthPlace = q("birth_place", "text");
+    const drafted = reply(started, {
+      procedure: {
+        packId: null,
+        confidence: 0.9,
+        restatement: "You want to declare your baby's birth?",
+        task: "Declare a birth in Vaud",
+      },
+      proposedFacts: [
+        { id: "born_abroad", value: false, source: "user", confirmed: false },
+      ],
+      next: [bornAbroad, birthPlace],
+      done: false,
     });
-    expect(s.phase).toBe("done");
+
+    it("restates, then asks the drafted questions without the server", () => {
+      expect(drafted.phase).toBe("confirm");
+      expect(drafted.packId).toBeNull();
+      expect(drafted.task).toBe("Declare a birth in Vaud");
+      // Yes confirms born_abroad, so the next question is birth_place.
+      const asking = run(drafted, { type: "confirm" });
+      expect(asking.request).toBeNull();
+      expect(asking.phase).toBe("asking");
+      expect(pendingAsk(asking)).toMatchObject({
+        ask: { kind: "question", question: birthPlace },
+      });
+    });
+
+    it("reads a typed answer on the server, then finishes locally", () => {
+      const asking = run(drafted, { type: "confirm" });
+      const read = run(asking, { type: "say", text: "In Lausanne" });
+      expect(read.request).toMatchObject({
+        kind: "read",
+        body: { packId: null, answering: birthPlace },
+      });
+      const understood = reply(read, {
+        proposedFacts: [
+          {
+            id: "birth_place",
+            value: "Lausanne",
+            source: "user",
+            confirmed: false,
+          },
+        ],
+        next: [],
+        done: true,
+      });
+      expect(understood.phase).toBe("understood");
+      const done = run(understood, { type: "confirm" });
+      expect(done.request).toBeNull();
+      expect(done.phase).toBe("done");
+      expect(done.facts.map((f) => f.id)).toEqual([
+        "born_abroad",
+        "birth_place",
+      ]);
+    });
+
+    it("takes a widget answer locally", () => {
+      const noProposals = reply(started, {
+        procedure: {
+          packId: null,
+          confidence: 0.9,
+          restatement: "Birth?",
+          task: "Declare a birth in Vaud",
+        },
+        proposedFacts: [],
+        next: [bornAbroad],
+        done: false,
+      });
+      const asking = run(noProposals, { type: "confirm" });
+      const done = run(asking, {
+        type: "answer",
+        factId: "born_abroad",
+        answer: booleanAnswer(true),
+      });
+      expect(done.request).toBeNull();
+      expect(done.phase).toBe("done");
+    });
+
+    it("goes straight to the plan when nothing needs asking", () => {
+      const nothing = reply(started, {
+        procedure: {
+          packId: null,
+          confidence: 0.9,
+          restatement: "Birth?",
+          task: "Declare a birth in Vaud",
+        },
+        proposedFacts: [],
+        next: [],
+        done: true,
+      });
+      expect(run(nothing, { type: "confirm" }).phase).toBe("done");
+    });
   });
 
   it("offers retry and the demo when the API fails", () => {
@@ -299,14 +386,16 @@ describe("intakeReducer, live mode", () => {
     });
   });
 
-  it("says so when a picked procedure has no pack", () => {
+  it("classifies when a picked procedure has no pack", () => {
     const none = run(initialIntakeState, {
       type: "startLive",
       text: "Become Swiss",
       packId: null,
     });
-    expect(none.phase).toBe("done");
-    expect(none.request).toBeNull();
+    expect(none.request).toMatchObject({
+      kind: "classify",
+      body: { text: "Become Swiss" },
+    });
 
     const missing = run(initialIntakeState, {
       type: "startLive",
@@ -318,8 +407,11 @@ describe("intakeReducer, live mode", () => {
       id: missing.request?.id ?? -1,
       code: "unknown_pack",
     });
-    expect(s.phase).toBe("done");
     expect(s.packId).toBeUndefined();
+    expect(s.request).toMatchObject({
+      kind: "classify",
+      body: { text: "I'm getting married" },
+    });
   });
 
   describe("in mock mode", () => {

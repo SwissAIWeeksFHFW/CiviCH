@@ -265,9 +265,148 @@ test("a picked procedure asks the engine's questions in English", async ({
   ]);
 });
 
-test("a procedure without a pack says so", async ({ page }) => {
+test("a procedure without a pack gets an AI-drafted plan", async ({ page }) => {
+  // No recording exists for this request, so the API is stubbed: the test
+  // covers the browser's side of the AI-drafted tier (#78).
+  await page.route("**/api/intake", (route) =>
+    route.fulfill({
+      json: {
+        procedure: {
+          packId: null,
+          confidence: 0.9,
+          restatement: "You'd like to become a Swiss citizen. Is that right?",
+          task: "Become a Swiss citizen in Vaud",
+        },
+        proposedFacts: [],
+        next: [
+          {
+            factId: "has_c_permit",
+            type: "boolean",
+            text: "Do you have a C permit?",
+            why: "Only C permit holders can apply.",
+          },
+        ],
+        done: false,
+      },
+    }),
+  );
+  let planBody: unknown;
+  await page.route("**/api/plan", (route) => {
+    planBody = route.request().postDataJSON();
+    const draft = {
+      task: "Become a Swiss citizen in Vaud",
+      reasoning_summary: "First check the conditions, then apply.",
+      phases: [{ id: "apply", label: "Apply" }],
+      steps: [
+        {
+          id: "check-conditions",
+          title: "Check the conditions",
+          summary: "Make sure you meet the federal conditions.",
+          phase: "apply",
+          after: [],
+          office: "Secrétariat d'État aux migrations",
+          how: null,
+          deadline: null,
+          fee: null,
+          documents: [],
+          evidence: [{ source_id: "sem-faq", quote: "permis C" }],
+          droppedClaims: 0,
+        },
+        {
+          id: "ceremony",
+          title: "Attend the ceremony",
+          summary: "Your commune invites you.",
+          phase: "apply",
+          after: ["check-conditions"],
+          office: "your commune",
+          how: null,
+          deadline: null,
+          fee: null,
+          documents: [],
+          evidence: [],
+          droppedClaims: 1,
+        },
+      ],
+      sources: [
+        {
+          id: "sem-faq",
+          title: "FAQ nationalité",
+          url: "https://www.sem.admin.ch/fr/faq",
+          origin: "known",
+          fetched: "2026-12-04",
+          sha256: "a".repeat(64),
+        },
+      ],
+      searchedWeb: false,
+    };
+    const events = [
+      { type: "facts_locked", factsHash: "b".repeat(64), count: 1 },
+      { type: "pack_loaded", pack: null, tier: "ai_drafted", sourceCount: 40 },
+      { type: "research", stage: "drafting", sources: 1 },
+      { type: "draft_ready", draft },
+      {
+        type: "layout_ready",
+        layout: {
+          phases: [
+            {
+              id: "apply",
+              label: "Apply",
+              stepIds: ["check-conditions", "ceremony"],
+            },
+          ],
+          nodes: [
+            {
+              stepId: "check-conditions",
+              phase: "apply",
+              lane: 0,
+              row: 0,
+              due: null,
+            },
+            { stepId: "ceremony", phase: "apply", lane: 1, row: 0, due: null },
+          ],
+          edges: [{ from: "check-conditions", to: "ceremony" }],
+          notNeeded: [],
+        },
+        titles: {},
+        details: null,
+      },
+    ];
+    return route.fulfill({
+      contentType: "application/x-ndjson",
+      body: events.map((e) => JSON.stringify(e)).join("\n") + "\n",
+    });
+  });
+
   await page.goto("/");
   await page.getByRole("button", { name: /Become Swiss/ }).click();
   const chat = page.getByRole("region", { name: "Conversation" });
-  await expect(chat.getByText(/don't have checked rules/)).toBeVisible();
+  await expect(chat.getByText(/become a Swiss citizen/)).toBeVisible();
+  await chat.getByRole("button", { name: "Yes" }).click();
+  await expect(chat.getByText("Do you have a C permit?")).toBeVisible();
+  await chat.getByRole("button", { name: "Yes" }).click();
+  await expect(chat.getByText(/That's all I need for now/)).toBeVisible();
+
+  const steps = page.getByRole("region", { name: "Your steps" });
+  await expect(
+    steps.getByRole("heading", { name: "Become a Swiss citizen in Vaud" }),
+  ).toBeVisible();
+  await expect(
+    steps.getByText("✎ AI-drafted · not rule-checked"),
+  ).toBeVisible();
+  await expect(
+    steps.getByText("Confirm with: Secrétariat d'État aux migrations"),
+  ).toBeVisible();
+  await expect(
+    steps.getByText("⚠ Unverified · ask your commune"),
+  ).toBeVisible();
+  // The browser sends the task, not a pack id, as the procedure.
+  expect(planBody).toMatchObject({
+    packId: null,
+    procedure: "Become a Swiss citizen in Vaud",
+    facts: [{ id: "has_c_permit", value: true, confirmed: true }],
+  });
+
+  await steps.getByRole("button", { name: "Check the conditions" }).click();
+  await expect(steps.getByText(/permis C/)).toBeVisible();
+  await expect(steps.getByText(/Quote checked against the page/)).toBeVisible();
 });

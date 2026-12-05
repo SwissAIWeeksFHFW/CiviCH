@@ -116,3 +116,96 @@ describe("streamStatus", () => {
     );
   });
 });
+
+describe("AI-drafted tier (#78)", () => {
+  const draft = {
+    task: "Declare a birth in Vaud",
+    reasoning_summary: "Declare the birth, then ask for allowances.",
+    phases: [{ id: "after-birth", label: "After the birth" }],
+    steps: [
+      {
+        id: "declare-birth",
+        title: "Declare the birth",
+        summary: "Go to the civil registry.",
+        phase: "after-birth",
+        after: [],
+        office: "Office de l'état civil",
+        how: null,
+        deadline: null,
+        fee: null,
+        documents: [],
+        evidence: [{ source_id: "web-1", quote: "naissance" }],
+        droppedClaims: 0,
+      },
+    ],
+    sources: [],
+    searchedWeb: true,
+  };
+  const layout = {
+    phases: [
+      {
+        id: "after-birth",
+        label: "After the birth",
+        stepIds: ["declare-birth"],
+      },
+    ],
+    nodes: [
+      {
+        stepId: "declare-birth",
+        phase: "after-birth",
+        lane: 0,
+        row: 0,
+        due: null,
+      },
+    ],
+    edges: [],
+    notNeeded: [],
+  };
+
+  it("says what Apertus is reading, then keeps the draft", () => {
+    const researching = run(
+      ev({ type: "facts_locked", factsHash: "a".repeat(64), count: 2 }),
+      ev({
+        type: "pack_loaded",
+        pack: null,
+        tier: "ai_drafted",
+        sourceCount: 40,
+      }),
+      ev({ type: "research", stage: "known_sources", sources: 0 }),
+    );
+    expect(streamStatus(researching)).toBe(
+      "2 facts confirmed · Looking through the official pages I know…",
+    );
+    const web = planStreamReducer(
+      researching,
+      ev({ type: "research", stage: "web", sources: 3 }),
+    );
+    expect(streamStatus(web)).toContain("Searching official websites");
+    const drafting = planStreamReducer(
+      web,
+      ev({ type: "research", stage: "drafting", sources: 5 }),
+    );
+    expect(streamStatus(drafting)).toContain(
+      "Writing your plan from 5 official pages…",
+    );
+
+    const ready = run(
+      ...[
+        ev({ type: "draft_ready", draft }),
+        ev({ type: "layout_ready", layout, titles: {}, details: null }),
+        { type: "end" } as const,
+      ],
+    );
+    expect(ready.status).toBe("ready");
+    expect(ready.draft).toEqual(draft);
+    expect(ready.layout).toEqual(layout);
+  });
+
+  it("doesn't promise card text for a drafted plan", () => {
+    const outline = run(
+      ev({ type: "draft_ready", draft }),
+      ev({ type: "layout_ready", layout, titles: {}, details: null }),
+    );
+    expect(streamStatus(outline)).toBe("1 step applies");
+  });
+});

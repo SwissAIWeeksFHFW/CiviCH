@@ -1,7 +1,8 @@
 // Co-authored-by: Claude Code <noreply@anthropic.com>
 // The board for the user's own facts, built by the /api/plan stream (#69).
 // Outline cards appear on layout_ready, card text as card_explained arrives
-// (#73), then each commune's generated steps (#186). Progress is announced
+// (#73), then each commune's generated steps (#186). A procedure without a
+// pack gets its AI-drafted plan instead (#78). Progress is announced
 // in a polite live region; a failed stream keeps what was already shown and
 // offers a retry.
 "use client";
@@ -11,6 +12,7 @@ import { messages } from "@/lib/i18n/messages";
 import { communesOfMove } from "@/lib/plan/commune-steps";
 import type { PlanRequest } from "@/lib/schemas";
 import { CommuneSections } from "./commune-section";
+import { DraftedPlan } from "./drafted-plan";
 import { PlanBoard } from "./plan-board";
 import { localToday } from "./plan-format";
 import { streamStatus } from "./plan-stream";
@@ -52,7 +54,9 @@ export function LivePlanBoard({
           </Button>
         </div>
       ) : null}
-      {state.layout ? (
+      {state.layout && state.draft ? (
+        <DraftedPlan draft={state.draft} layout={state.layout} />
+      ) : state.layout ? (
         <>
           <PlanBoard
             layout={state.layout}
