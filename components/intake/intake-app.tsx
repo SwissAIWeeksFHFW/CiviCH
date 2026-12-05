@@ -1,9 +1,10 @@
 // Co-authored-by: Claude Code <noreply@anthropic.com>
 // Top-level intake flow: home (full width) → conversation + steps (50/50
 // split, Figma v2 36:151). The conversation talks to /api/intake; when that
-// fails the user can switch to the fixture demo (demo-script.ts). Once it is
-// done, the steps panel shows Giulia's plan from fixtures until /api/plan is
-// wired (#69).
+// fails the user can switch to the fixture demo (demo-script.ts). While the
+// intake runs, the steps panel shows a placeholder; once it is done, the plan
+// streamed from /api/plan for the confirmed facts (#69). The demo, which runs
+// offline, shows Giulia's plan from fixtures.
 "use client";
 
 import { useEffect, useReducer, useRef, useState } from "react";
@@ -16,9 +17,12 @@ import {
   giuliaSteps,
   giuliaTo,
 } from "@/components/plan/giulia-demo";
+import { LivePlanBoard } from "@/components/plan/live-plan-board";
 import { PlanBoard } from "@/components/plan/plan-board";
 import { localToday } from "@/components/plan/plan-format";
+import { PlanTimeline } from "@/components/plan/plan-timeline";
 import { messages } from "@/lib/i18n/messages";
+import type { ConfirmedFact } from "@/lib/schemas";
 import { AnswerPills, AnswerWidget } from "./answer-widgets";
 import { AssistantMessage, UserBubble } from "./chat-messages";
 import { demoScript } from "./demo-script";
@@ -29,6 +33,12 @@ import { postIntake } from "./intake-api";
 import { initialIntakeState, intakeReducer, pendingAsk } from "./intake-flow";
 import { PromptInput } from "./prompt-input";
 import { WhyPopover } from "./why-popover";
+
+/** A confirmed fact's value as text, or null. */
+function factText(facts: readonly ConfirmedFact[], id: string): string | null {
+  const value = facts.find((f) => f.id === id)?.value;
+  return typeof value === "string" ? value : null;
+}
 
 function firstMessage(start: IntakeStart): string {
   return start.kind === "text"
@@ -219,8 +229,22 @@ export function IntakeApp({ mock = false }: { mock?: boolean }) {
           className="overflow-y-auto bg-background px-6 pt-10 pb-14 md:px-12"
         >
           {/* No board when the procedure has no pack (packId stays unset). */}
-          {state.phase === "done" &&
-          (state.mode === "demo" || state.packId !== undefined) ? (
+          {state.mode === "live" &&
+          state.packId !== undefined &&
+          state.phase === "done" ? (
+            <LivePlanBoard
+              request={{
+                packId: state.packId,
+                procedure: state.packId,
+                facts: state.facts,
+              }}
+              // vd-moving's destination and anchor fact.
+              to={factText(state.facts, "to_municipality") ?? ""}
+              anchorDate={factText(state.facts, "move_date")}
+            />
+          ) : state.mode === "live" && state.packId !== undefined ? (
+            <PlanTimeline items={[]} to="" building />
+          ) : state.phase === "done" && state.mode === "demo" ? (
             <PlanBoard
               layout={giuliaPlan.layout}
               cards={giuliaPlan.cards}
