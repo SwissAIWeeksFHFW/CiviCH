@@ -115,5 +115,30 @@ jobs:
           APERTUS_LIVE: "1"
         run: pnpm vitest run lib/apertus/call-tool.live.test.ts
 
+      # Giulia's intake (#44): records her classify_request and record_fact
+      # calls for mock mode. Synthetic persona only; the script prints fact
+      # ids. To update the recordings, download the artifact and commit its
+      # files to fixtures/apertus/ (see its README).
+      - name: Record Giulia's intake
+        shell: bash
+        env:
+          CIVICH_RECORD: "1"
+        run: |
+          CIVICH_CARD_KEY="$(openssl rand -hex 32)" pnpm dev --port 3000 > /dev/null 2>&1 &
+          for _ in $(seq 1 60); do
+            curl -sf -o /dev/null http://localhost:3000 && break
+            sleep 2
+          done
+          pnpm intake:giulia http://localhost:3000
+
+      - name: Upload recordings
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: apertus-recordings
+          path: fixtures/apertus/*.json
+          if-no-files-found: error
+          retention-days: 3
+
+      # Runs after recording, so it also checks the new recordings replay.
       - name: Unit tests (live mode)
         run: pnpm test
