@@ -25,6 +25,9 @@ async function answerRouteAndDate(page: Page) {
     "Morges → Lausanne",
     "1 March 2027",
   ]);
+  // The next question takes focus when it appears; wait for it, so it
+  // doesn't move focus away from a chip mid-test.
+  await expect(chat.getByRole("button", { name: /C permit/ })).toBeVisible();
   return { chat, facts };
 }
 
