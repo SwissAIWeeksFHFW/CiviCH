@@ -1,6 +1,6 @@
 // Co-authored-by: Claude Code <noreply@anthropic.com>
 import { describe, expect, it } from "vitest";
-import { loadPack } from "@/lib/engine";
+import { evaluate as evaluatePack, loadPack } from "@/lib/engine";
 import { PlanResultSchema, type JsonLogic } from "@/lib/schemas";
 import giuliaPlanJson from "@/fixtures/giulia-plan.json";
 import versions from "./versions.json";
@@ -113,12 +113,34 @@ describe("packs/vd-moving for Giulia (fixtures/giulia-plan.json)", () => {
       deregister_dog: "included",
       register_lausanne: "included",
       register_other_commune: "excluded",
+      change_address_same_commune: "excluded",
       renew_permit: "undecidable", // permit_expires_soon not answered
       update_vehicle: "included",
       register_dog: "included",
       health_insurer: "included",
       enrol_school: "excluded",
     });
+  });
+
+  it("moves within one commune: only the address change, no departure or arrival (#194)", () => {
+    // Giulia's facts, but she moves to another flat in Lausanne.
+    const facts = giulia.manifest.facts.map((f) =>
+      f.id === "from_municipality" ? { ...f, value: "Lausanne" } : f,
+    );
+    const status = Object.fromEntries(
+      evaluatePack(pack, facts).decisions.map((d) => [d.stepId, d.status]),
+    );
+    expect(status.change_address_same_commune).toBe("included");
+    for (const id of [
+      "deregister_morges",
+      "deregister_other_commune",
+      "deregister_dog",
+      "register_lausanne",
+      "register_other_commune",
+      "register_dog",
+    ]) {
+      expect(status[id], id).toBe("excluded");
+    }
   });
 
   it("gives Lausanne's 14-day limit for registering: 15 March 2027", () => {

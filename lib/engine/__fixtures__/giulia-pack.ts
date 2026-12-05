@@ -96,7 +96,12 @@ export const giuliaPack: Pack = {
       id: "deregister_morges",
       title: "Deregister from your old commune",
       phase: "before",
-      applies_if: { "==": [{ var: "from_municipality" }, "Morges"] },
+      applies_if: {
+        and: [
+          { "==": [{ var: "from_municipality" }, "Morges"] },
+          { "!=": [{ var: "from_municipality" }, { var: "to_municipality" }] },
+        ],
+      },
       after: [],
       office: "old_commune",
       documents: [],
@@ -107,7 +112,12 @@ export const giuliaPack: Pack = {
       id: "register_lausanne",
       title: "Register in your new commune",
       phase: "after",
-      applies_if: { "==": [{ var: "to_municipality" }, "Lausanne"] },
+      applies_if: {
+        and: [
+          { "==": [{ var: "to_municipality" }, "Lausanne"] },
+          { "!=": [{ var: "from_municipality" }, { var: "to_municipality" }] },
+        ],
+      },
       after: ["deregister_morges"],
       deadline: { relative_to: "move_date", days: 14 },
       office: "new_commune",
@@ -153,6 +163,7 @@ export const giuliaPack: Pack = {
         and: [
           { "==": [{ var: "has_dog" }, true] },
           { "==": [{ var: "to_municipality" }, "Lausanne"] },
+          { "!=": [{ var: "from_municipality" }, { var: "to_municipality" }] },
         ],
       },
       after: [],

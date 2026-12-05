@@ -2,7 +2,18 @@
 // The intake conversation in mock mode (no Apertus). A picked procedure
 // needs no model call: the engine's questions are asked in English. Free
 // text has no recording, so the chat goes straight to the demo (Giulia).
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+
+/** Every answer is typed in the composer, then confirmed (#194). */
+async function typeAnswer(chat: Locator, text: string) {
+  await chat.getByLabel("Your answer").fill(text);
+  // Send waits until the composer is no longer busy.
+  await chat.getByRole("button", { name: "Send" }).click();
+  await chat
+    .getByRole("group", { name: /^I understood:/ })
+    .getByRole("button", { name: "Yes" })
+    .click();
+}
 
 async function startMoving(page: Page) {
   await page.goto("/");
@@ -50,8 +61,7 @@ test("restatement, questions and the facts card", async ({ page }) => {
 
   await chat.getByRole("button", { name: "B permit" }).click();
 
-  await chat.getByLabel("What is your nationality?").fill("Italian");
-  await chat.getByRole("button", { name: "OK" }).click();
+  await typeAnswer(chat, "Italian");
 
   await expect(chat.getByText(/That's all I need for now/)).toBeVisible();
   await expect(facts.getByRole("listitem")).toHaveText([
@@ -164,10 +174,14 @@ test("the nationality question can be answered from the keyboard", async ({
   await chat.getByRole("button", { name: "No", exact: true }).click();
   await chat.getByRole("button", { name: "B permit" }).click();
 
-  // A text question focuses its input, so the answer can be typed straight
-  // away and submitted with Enter.
-  await expect(chat.getByLabel("What is your nationality?")).toBeFocused();
+  // A typed question focuses the composer, so the answer can be typed
+  // straight away and sent with Enter, then confirmed (#194).
+  await expect(chat.getByLabel("Your answer")).toBeFocused();
   await page.keyboard.type("Italian");
+  await page.keyboard.press("Enter");
+  await expect(
+    chat.getByRole("group", { name: /^I understood: Italian/ }),
+  ).toBeVisible();
   await page.keyboard.press("Enter");
 
   await expect(chat.getByText(/That's all I need for now/)).toBeVisible();
@@ -222,19 +236,14 @@ test("a picked procedure asks the engine's questions in English", async ({
   await page.getByRole("button", { name: /I'm moving/ }).click();
   const chat = page.getByRole("region", { name: "Conversation" });
 
-  await chat.getByLabel("Which commune are you moving from?").fill("Morges");
-  await chat.getByRole("button", { name: "OK" }).click();
-  await chat
-    .getByLabel("Which commune in Vaud are you moving to?")
-    .fill("Lausanne");
-  await chat.getByRole("button", { name: "OK" }).click();
-  await chat.getByLabel("When do you move in?").fill("2027-03-01");
-  await chat.getByRole("button", { name: "OK" }).click();
+  await typeAnswer(chat, "Morges");
+  await typeAnswer(chat, "Lausanne");
+  await typeAnswer(chat, "2027-03-01");
 
-  // Typed answers need the model, which mock mode doesn't have.
+  // Longer typed answers need the model, which mock mode doesn't have.
   await chat.getByLabel("Your answer").fill("a C permit");
   await chat.getByRole("button", { name: "Send" }).click();
-  await expect(chat.getByText(/can't read typed answers/)).toBeVisible();
+  await expect(chat.getByText(/can only read short answers/)).toBeVisible();
 
   await chat.getByRole("button", { name: "C permit" }).click();
   await chat
