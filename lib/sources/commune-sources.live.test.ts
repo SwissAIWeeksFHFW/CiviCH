@@ -1,7 +1,8 @@
 // Co-authored-by: Claude Code <noreply@anthropic.com>
 // Live check against real commune sites, skipped unless SOURCES_LIVE=1.
 // With SOURCES_RECORD=1 it also writes the pages to fixtures/web/ for mock
-// mode (public pages only, no user data).
+// mode (public pages only, no user data). Pages already recorded are
+// reused; delete their files in fixtures/web/ to fetch them again.
 //
 //   SOURCES_LIVE=1 [SOURCES_RECORD=1] SOURCES_COMMUNES="Morges,Lausanne" \
 //     pnpm vitest run lib/sources/commune-sources.live.test.ts
