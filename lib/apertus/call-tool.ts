@@ -1,10 +1,14 @@
 // Co-authored-by: Claude Code <noreply@anthropic.com>
-// callTool: one tool call to Apertus, its arguments parsed with the
-// tool's Zod schema (ARCHITECTURE.md section 7). The one tool is offered
-// with tool_choice "auto" (#159). If the model doesn't call it, the arguments
-// don't parse, or the caller's extra check rejects them, the model gets one
-// repair retry with the problem; a second failure is `model_output_invalid`. Transport retries
+// callTool: one forced tool call to Apertus, its arguments parsed with the
+// tool's Zod schema (ARCHITECTURE.md section 7). If they don't parse, or the
+// caller's extra check rejects them, the model gets one repair retry with the
+// problem; a second failure is `model_output_invalid`. Transport retries
 // (network, 429, 5xx) happen below, in the transport.
+//
+// Arguments are normally a JSON object. Since 2026-12-05 the hosted endpoint
+// sometimes passes on Apertus' native tool-call text instead
+// (`<|tools_prefix|>[{"tool_name": {...}}]`); readNativeArguments reads that
+// form strictly, and everything else still goes through Zod (#159).
 //
 // Time: the whole call, repair and transport retries included, has one
 // deadline of DEADLINE_FACTOR × the timeout class (30 s short, 90 s long).
@@ -161,7 +165,7 @@ export function createApertus(deps: {
             model: deps.model,
             messages,
             tools: [toolSpec],
-            tool_choice: MODEL_SETTINGS.toolChoice,
+            tool_choice: { type: "function", function: { name: tool.name } },
             temperature: MODEL_SETTINGS.temperature,
             seed: MODEL_SETTINGS.seed,
             max_tokens: req.maxTokens ?? MODEL_SETTINGS.maxTokens,
@@ -305,7 +309,10 @@ function findProblem<S extends z.ZodType>(
   try {
     json = JSON.parse(rawArguments);
   } catch {
-    return { ok: false, text: "They are not valid JSON." };
+    json = readNativeArguments(rawArguments, req.tool.name);
+    if (json === undefined) {
+      return { ok: false, text: "They are not valid JSON." };
+    }
   }
   const parsed = req.tool.schema.safeParse(json);
   if (!parsed.success) {
@@ -314,4 +321,40 @@ function findProblem<S extends z.ZodType>(
   const extra = req.check?.(parsed.data);
   if (extra) return { ok: false, text: extra };
   return { ok: true, value: parsed.data };
+}
+
+const NATIVE_PREFIX = "<|tools_prefix|>";
+const NATIVE_SUFFIX = "<|tools_suffix|>";
+
+/**
+ * Apertus' native tool-call text: optional prose, `<|tools_prefix|>`, a JSON
+ * array of `{ "<tool name>": <arguments> }`, optional `<|tools_suffix|>`.
+ * Returns the arguments of the one call to `name`, or undefined when the text
+ * is anything else: another tool, several calls, extra keys, broken JSON.
+ * The arguments are returned as written, never fixed up; Zod checks them.
+ */
+export function readNativeArguments(
+  raw: string,
+  name: string,
+): unknown | undefined {
+  const start = raw.indexOf(NATIVE_PREFIX);
+  if (start === -1) return undefined;
+  let body = raw.slice(start + NATIVE_PREFIX.length).trim();
+  if (body.endsWith(NATIVE_SUFFIX)) {
+    body = body.slice(0, -NATIVE_SUFFIX.length).trim();
+  }
+  let calls: unknown;
+  try {
+    calls = JSON.parse(body);
+  } catch {
+    return undefined;
+  }
+  if (!Array.isArray(calls) || calls.length !== 1) return undefined;
+  const [call] = calls as unknown[];
+  if (typeof call !== "object" || call === null || Array.isArray(call)) {
+    return undefined;
+  }
+  const keys = Object.keys(call);
+  if (keys.length !== 1 || keys[0] !== name) return undefined;
+  return (call as Record<string, unknown>)[name];
 }

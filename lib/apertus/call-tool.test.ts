@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import {
   createApertus,
+  readNativeArguments,
   type ApertusLogEntry,
   type ToolCall,
 } from "./call-tool";
@@ -111,7 +112,7 @@ describe("callTool", () => {
     ]);
   });
 
-  it("sends deterministic settings and offers the one tool", async () => {
+  it("sends deterministic settings and forces the one tool", async () => {
     const { apertus, requests } = setup(toolResponse(good));
     await apertus.callTool(baseCall);
     const [{ request, timeoutMs }] = requests as [(typeof requests)[number]];
@@ -120,7 +121,7 @@ describe("callTool", () => {
       model: "swiss-ai/apertus-v1.5-70b",
       temperature: 0,
       seed: 42,
-      tool_choice: "auto",
+      tool_choice: { type: "function", function: { name: "record_fact" } },
     });
     expect(request.tools).toEqual([
       {
@@ -182,6 +183,30 @@ describe("callTool", () => {
       value: good,
     });
     expect(String(requests[1]?.request.messages.at(-1)?.content)).toContain(
+      "not valid JSON",
+    );
+  });
+
+  it("reads arguments in Apertus' native tool-call format (#159)", async () => {
+    const native = `<|tools_prefix|>[{"record_fact": ${JSON.stringify(good)}}]`;
+    const { apertus, requests } = setup(toolResponse(native));
+    await expect(apertus.callTool(baseCall)).resolves.toMatchObject({
+      value: good,
+      meta: { attempts: 1 },
+    });
+    expect(requests).toHaveLength(1);
+  });
+
+  it("still checks native-format arguments with Zod", async () => {
+    const { apertus, requests } = setup(
+      toolResponse('<|tools_prefix|>[{"record_fact": {"factId": 1}}]'),
+      toolResponse(good),
+    );
+    await expect(apertus.callTool(baseCall)).resolves.toMatchObject({
+      value: good,
+      meta: { attempts: 2 },
+    });
+    expect(String(requests[1]?.request.messages.at(-1)?.content)).not.toContain(
       "not valid JSON",
     );
   });
@@ -493,5 +518,38 @@ describe("callTool logging", () => {
       info.mockRestore();
       warn.mockRestore();
     }
+  });
+});
+
+describe("readNativeArguments", () => {
+  const args = { factId: "move_date", value: "2027-03-01" };
+  const call = JSON.stringify([{ record_fact: args }]);
+
+  it("reads the one call to the named tool", () => {
+    expect(
+      readNativeArguments(`<|tools_prefix|>${call}`, "record_fact"),
+    ).toEqual(args);
+  });
+
+  it("allows prose before the prefix and a closing suffix", () => {
+    expect(
+      readNativeArguments(
+        `I'll record that.<|tools_prefix|> ${call} <|tools_suffix|>`,
+        "record_fact",
+      ),
+    ).toEqual(args);
+  });
+
+  it.each([
+    ["no prefix", call],
+    ["another tool", `<|tools_prefix|>[{"other": {}}]`],
+    ["two calls", `<|tools_prefix|>[{"record_fact": {}}, {"record_fact": {}}]`],
+    ["no call", "<|tools_prefix|>[]"],
+    ["extra keys", `<|tools_prefix|>[{"record_fact": {}, "x": 1}]`],
+    ["broken JSON", '<|tools_prefix|>[{"record_fact": {'],
+    ["not an array", `<|tools_prefix|>{"record_fact": {}}`],
+    ["plain text call", 'record_fact(factId="move_date")'],
+  ])("rejects %s", (_, raw) => {
+    expect(readNativeArguments(raw, "record_fact")).toBeUndefined();
   });
 });
