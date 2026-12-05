@@ -92,5 +92,9 @@ describe("Giulia's commune steps, replayed", () => {
     const [morges] = communes[0]?.steps ?? [];
     expect(morges?.title).toMatch(/departure/i);
     expect(morges?.deadline).toBeNull();
+    // No figure escapes the quote check through the summary.
+    for (const c of communes) {
+      for (const step of c.steps) expect(step.summary).not.toMatch(/\d/);
+    }
   });
 });
