@@ -6,8 +6,29 @@ import { DraftPlanSchema } from "./draft";
 import { ErrorCodeSchema } from "./errors";
 import { EvaluationSchema } from "./evaluation";
 import { PlanLayoutSchema } from "./layout";
-import { PackRefSchema } from "./pack";
+import { OfficeSchema, PackRefSchema, SourceSchema, StepSchema } from "./pack";
 import { RunManifestSchema } from "./run-manifest";
+
+/** What the board shows of a pack step; the rule and dependencies stay in the engine. */
+export const StepDetailSchema = StepSchema.omit({
+  applies_if: true,
+  after: true,
+});
+export type StepDetail = z.infer<typeof StepDetailSchema>;
+
+/**
+ * The pack data the board renders for the steps of one plan (rule-checked
+ * tier only; the AI-drafted tier has its steps in DraftPlan).
+ */
+export const PlanDetailsSchema = z.object({
+  /** Step id → the pack step without applies_if and after, for every step the plan decides. */
+  steps: z.record(IdSchema, StepDetailSchema),
+  /** Office id → office, for the offices those steps name. */
+  offices: z.record(IdSchema, OfficeSchema),
+  /** The pack sources those steps cite, in pack order. */
+  sources: z.array(SourceSchema),
+});
+export type PlanDetails = z.infer<typeof PlanDetailsSchema>;
 
 /** Everything the board and audit panel need for one plan. */
 export const PlanResultSchema = z.object({
@@ -18,6 +39,8 @@ export const PlanResultSchema = z.object({
   evaluation: EvaluationSchema.nullable(),
   /** null in the rule-checked tier. */
   draft: DraftPlanSchema.nullable(),
+  /** Pack step details for the board; null in the AI-drafted tier. */
+  details: PlanDetailsSchema.nullable(),
   layout: PlanLayoutSchema,
   /** Step id → card text. */
   cards: z.record(IdSchema, CardTextSchema),
@@ -51,6 +74,8 @@ export const PlanEventSchema = z.discriminatedUnion("type", [
     layout: PlanLayoutSchema,
     /** Step id → pack (or draft) title, for outline cards. */
     titles: z.record(IdSchema, z.string()),
+    /** Pack step details for the board; null in the AI-drafted tier. */
+    details: PlanDetailsSchema.nullable(),
   }),
   z.object({
     type: z.literal("card_explained"),

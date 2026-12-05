@@ -1,33 +1,19 @@
 // Co-authored-by: Claude Code <noreply@anthropic.com>
 // Giulia's plan for the board until the /api/plan stream is wired (#69):
-// the plan from fixtures/giulia-plan.json plus the pack's step details and
-// sources from fixtures/giulia-steps.json (kept equal to packs/vd-moving by
+// fixtures/giulia-plan.json, whose `details` carry the pack's step details,
+// offices and cited sources (kept equal to packs/vd-moving by
 // fixtures/fixtures.test.ts).
-import { z } from "zod";
 import giuliaPlanJson from "@/fixtures/giulia-plan.json";
-import giuliaStepsJson from "@/fixtures/giulia-steps.json";
-import {
-  OfficeSchema,
-  PlanResultSchema,
-  SourceSchema,
-  StepSchema,
-} from "@/lib/schemas";
-import type { StepDetail } from "./plan-view";
-
-export const GiuliaStepsSchema = z.object({
-  pack: z.object({ id: z.string(), version: z.string() }),
-  steps: z.array(StepSchema.omit({ applies_if: true, after: true })),
-  offices: z.record(z.string(), OfficeSchema),
-  sources: z.array(SourceSchema),
-});
-
-const details = GiuliaStepsSchema.parse(giuliaStepsJson);
+import { PlanResultSchema } from "@/lib/schemas";
 
 export const giuliaPlan = PlanResultSchema.parse(giuliaPlanJson);
 
-export const giuliaSteps: Readonly<Record<string, StepDetail>> =
-  Object.fromEntries(details.steps.map((s) => [s.id, s]));
+if (!giuliaPlan.details) {
+  throw new Error("fixtures/giulia-plan.json must carry step details");
+}
+const details = giuliaPlan.details;
 
+export const giuliaSteps = details.steps;
 export const giuliaSources = details.sources;
 export const giuliaOffices = details.offices;
 

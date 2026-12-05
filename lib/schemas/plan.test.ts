@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   ApiErrorSchema,
   type CardText,
+  type PlanDetails,
   type PlanLayout,
   PlanEventSchema,
   PlanResultSchema,
@@ -19,6 +20,34 @@ const layout: PlanLayout = {
   ],
   edges: [],
   notNeeded: [],
+};
+
+const details: PlanDetails = {
+  steps: {
+    register_dog: {
+      id: "register_dog",
+      title: "Annoncer son chien",
+      phase: "after",
+      fee: { chf: 10 },
+      office: "population_office",
+      how: "in_person",
+      documents: ["Passeport pour animal de compagnie"],
+      subtasks: ["Mettre à jour AMICUS"],
+      sources: ["vd-chiens"],
+    },
+  },
+  offices: { population_office: { name: "Office de la population" } },
+  sources: [
+    {
+      id: "vd-chiens",
+      title: "Chiens",
+      publisher: "État de Vaud",
+      url: "https://www.vd.ch/chiens",
+      fetched: "2026-12-04",
+      snapshot: "sources/vd-chiens.txt",
+      sha256: "e".repeat(64),
+    },
+  ],
 };
 
 const card: CardText = {
@@ -54,11 +83,36 @@ describe("PlanResultSchema", () => {
         ],
         reasoning_summary: "Drafted from the official pages; not rule-checked.",
       },
+      details: null,
       layout,
       cards: { register_dog: card },
       manifest: { ...runManifestExample, tier: "ai_drafted", pack: null },
     };
     expect(PlanResultSchema.parse(result)).toEqual(result);
+  });
+
+  it("parses a rule-checked result that carries the pack's step details", () => {
+    const result = {
+      tier: "rule_checked",
+      pack: runManifestExample.pack,
+      evaluation: { decisions: [] },
+      draft: null,
+      details,
+      layout,
+      cards: {},
+      manifest: runManifestExample,
+    };
+    expect(PlanResultSchema.parse(result)).toEqual(result);
+  });
+
+  it("keeps the rule and dependencies out of step details", () => {
+    const step = { ...details.steps.register_dog, applies_if: true, after: [] };
+    expect(
+      PlanResultSchema.shape.details.safeParse({
+        ...details,
+        steps: { register_dog: step },
+      }).success,
+    ).toBe(false);
   });
 });
 
@@ -77,6 +131,7 @@ describe("PlanEventSchema", () => {
         type: "layout_ready",
         layout,
         titles: { register_dog: "Register your dog" },
+        details,
       },
       { type: "card_explained", card, cached: false },
       { type: "run_record_ready", manifest: runManifestExample },

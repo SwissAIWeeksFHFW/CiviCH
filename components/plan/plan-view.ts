@@ -8,12 +8,11 @@ import type {
   Evaluation,
   Office,
   PlanLayout,
-  Step,
+  StepDetail,
   StepProgress,
 } from "@/lib/schemas";
 
-/** What the board shows of a pack step; the rule and dependencies stay in the engine. */
-export type StepDetail = Omit<Step, "applies_if" | "after">;
+export type { StepDetail } from "@/lib/schemas";
 
 export type CardStatus = "done" | "next" | "todo";
 
