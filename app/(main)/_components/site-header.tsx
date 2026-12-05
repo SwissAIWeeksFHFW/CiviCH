@@ -5,11 +5,15 @@ import logoMark from "@/public/brand/logo-mark.svg";
 import chevDown from "@/public/icons/chevdown.svg";
 import Link from "next/link";
 import { messages } from "@/lib/i18n/messages";
+import { StartOverDialog } from "@/components/intake/start-over-dialog";
 
 const t = messages;
 
 type SiteHeaderProps = {
-  /** Shown once a conversation exists. The wipe itself is #57. */
+  /**
+   * Shown once a conversation exists. Start over asks first, deletes the
+   * local profile, then calls this to reset the screen (#57).
+   */
   onStartOver?: () => void;
 };
 
@@ -32,15 +36,7 @@ export function SiteHeader({ onStartOver }: SiteHeaderProps) {
         <span className="text-xl leading-[1.4] font-bold">{t.brand.name}</span>
       </Link>
       <div className="flex items-center gap-5">
-        {onStartOver ? (
-          <button
-            type="button"
-            onClick={onStartOver}
-            className="rounded-md text-[0.9375rem] leading-[1.4] text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-4"
-          >
-            {t.header.startOver}
-          </button>
-        ) : null}
+        {onStartOver ? <StartOverDialog onWiped={onStartOver} /> : null}
         <LanguageSelect />
       </div>
     </header>

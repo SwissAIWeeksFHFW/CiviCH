@@ -103,10 +103,18 @@ async function focused(page: Page): Promise<string> {
   });
 }
 
-/** Presses Tab until `name` has focus, and reports how many presses it took. */
-async function tabTo(page: Page, name: RegExp, limit = 6): Promise<number> {
+/**
+ * Presses Tab (or Shift+Tab with `back`) until `name` has focus, and reports
+ * how many presses it took.
+ */
+async function tabTo(
+  page: Page,
+  name: RegExp,
+  limit = 6,
+  { back = false } = {},
+): Promise<number> {
   for (let presses = 1; presses <= limit; presses++) {
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(back ? "Shift+Tab" : "Tab");
     if (name.test(await focused(page))) return presses;
   }
   throw new Error(
@@ -137,11 +145,13 @@ test("the conversation works with the keyboard only", async ({ page }) => {
   await expect(chat.getByRole("button", { name: "B permit" })).toBeVisible();
   // The permit question's first option, so focus moved into the new widget.
   expect(await focused(page)).toMatch(/None, I'm Swiss/);
-  // "Why I ask" is reachable from the answer buttons in a few presses.
-  expect(await tabTo(page, /Why I ask/)).toBeLessThanOrEqual(5);
+  // The ⓘ "Why I need this" sits right after the question text (#55), so it
+  // is one Shift+Tab before the first option.
+  expect(await tabTo(page, /Why I need this/, 3, { back: true })).toBe(1);
 
-  // Tab order then reaches the composer, which is the last control.
-  await tabTo(page, /Your answer/, 3);
+  // Tab order then goes through the options and reaches the composer, which
+  // is the last control.
+  await tabTo(page, /Your answer/, 8);
 });
 
 test("the nationality question can be answered from the keyboard", async ({

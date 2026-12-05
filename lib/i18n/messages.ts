@@ -15,6 +15,18 @@ export const messages = {
     startOver: "Start over",
     language: "Language",
   },
+  /** Start over = Forget me: the confirmation before the local wipe (#57). */
+  startOver: {
+    title: "Start over and delete your data?",
+    description:
+      "This deletes everything CiviCH keeps on this device: your answers, what was read from your documents and your progress. Nothing is stored on our server, so nothing else needs deleting.",
+    cancel: "Keep my data",
+    confirm: "Delete and start over",
+    deleting: "Deleting…",
+    blocked:
+      "Your data could not be deleted because CiviCH is open in another tab. Close the other tabs and try again.",
+    failed: "Your data could not be deleted. Please try again.",
+  },
   languages: {
     en: "English",
     de: "Deutsch",
