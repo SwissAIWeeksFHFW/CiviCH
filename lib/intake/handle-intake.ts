@@ -59,6 +59,9 @@ export class UnknownPackError extends Error {
 const ScalarSchema = z.union([z.string(), z.number(), z.boolean()]);
 
 /** Private reasoning before the answer; never returned or logged. */
+/** Output cap for intake calls (#192). */
+export const INTAKE_MAX_TOKENS = 1200;
+
 const ThinkingSchema = z.string().max(2000);
 
 /** Apertus's lookup of a commune the user named. */
@@ -210,6 +213,12 @@ async function classify(
         "Record which procedure the user needs, how sure you are, the facts they stated and a short restatement.",
       schema: ClassifyRequestSchema,
     },
+    // The answer starts with private reasoning (`thinking`), which takes more
+    // than the short class's 20 s for some sentences. Answers are ~400
+    // tokens; the cap cuts a runaway (whitespace padding up to max_tokens)
+    // within seconds, and callTool then asks again briefly (#192).
+    timeout: "long",
+    maxTokens: INTAKE_MAX_TOKENS,
     messages: [
       { role: "system", content: deps.prompts.classifyRequest },
       {
@@ -332,6 +341,12 @@ async function recordFact(
         "Record the user's answer to the question as a typed fact, or reply to them when it doesn't answer it.",
       schema: RecordFactSchema,
     },
+    // The answer starts with private reasoning (`thinking`), which takes more
+    // than the short class's 20 s for some sentences. Answers are ~400
+    // tokens; the cap cuts a runaway (whitespace padding up to max_tokens)
+    // within seconds, and callTool then asks again briefly (#192).
+    timeout: "long",
+    maxTokens: INTAKE_MAX_TOKENS,
     messages: [
       { role: "system", content: deps.prompts.recordFact },
       {

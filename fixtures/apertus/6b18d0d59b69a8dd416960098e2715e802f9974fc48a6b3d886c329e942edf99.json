@@ -1,5 +1,5 @@
 {
-  "requestHash": "4fa7e874a7281de7ad6b5c705a02de8a7254d028789a6bdeb667777a0dc2c2c8",
+  "requestHash": "6b18d0d59b69a8dd416960098e2715e802f9974fc48a6b3d886c329e942edf99",
   "recorded": "2026-12-05",
   "request": {
     "model": "swiss-ai/apertus-v1.5-70b",
@@ -128,7 +128,7 @@
     },
     "temperature": 0,
     "seed": 42,
-    "max_tokens": 4096
+    "max_tokens": 1200
   },
   "response": {
     "model": "swiss-ai/apertus-v1.5-70b",
@@ -140,7 +140,7 @@
           "content": "",
           "tool_calls": [
             {
-              "id": "chatcmpl-tool-bc7a872e3264d93a",
+              "id": "chatcmpl-tool-ab20d37dfe476269",
               "type": "function",
               "function": {
                 "name": "record_fact",

@@ -17,7 +17,7 @@ export const MODEL_SETTINGS = {
   maxTokens: 4096,
 } as const;
 
-/** Per-attempt timeouts: intake and ask are short, extract and explain long. */
+/** Per-attempt timeouts: ask is short; intake, extract and explain long. */
 export const TIMEOUTS_MS = { short: 20_000, long: 60_000 } as const;
 export type TimeoutClass = keyof typeof TIMEOUTS_MS;
 

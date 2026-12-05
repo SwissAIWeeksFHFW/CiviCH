@@ -1,5 +1,5 @@
 {
-  "requestHash": "32925af4516a47d99657f9bfbaf2cdaf4e692148a9fdca8bf67c59ea768815c5",
+  "requestHash": "ec8c118bc64904391158ac192eeba1b51a57752b85bb22faa425d23aa8a4fcc6",
   "recorded": "2026-12-05",
   "request": {
     "model": "swiss-ai/apertus-v1.5-70b",
@@ -135,7 +135,7 @@
     },
     "temperature": 0,
     "seed": 42,
-    "max_tokens": 4096
+    "max_tokens": 1200
   },
   "response": {
     "model": "swiss-ai/apertus-v1.5-70b",
@@ -147,11 +147,11 @@
           "content": "",
           "tool_calls": [
             {
-              "id": "chatcmpl-tool-a82581ec8764ad33",
+              "id": "chatcmpl-tool-864e5ee75169fbbf",
               "type": "function",
               "function": {
                 "name": "classify_request",
-                "arguments": "{\n  \"thinking\": \"The user states they are moving from Morges to Lausanne on 1 March, mentioning they have a dog, a B permit, and a car. This matches the 'vd-moving' procedure which covers moving within the canton of Vaud. The user explicitly names two communes: Morges and Lausanne, both in canton Vaud (VD). The facts provided are: move_date (1 March), from_municipality (Morges), to_municipality (Lausanne), permit (B), has_car (true), has_dog (true). The other fields are not mentioned, so they should not be included in facts.\",\n  \"procedure\": \"vd-moving\",\n  \"confidence\": 0.95,\n  \"facts\": [\n    {\"id\": \"move_date\", \"value\": \"2026-03-01\"},\n    {\"id\": \"from_municipality\", \"value\": \"Morges\"},\n    {\"id\": \"to_municipality\", \"value\": \"Lausanne\"},\n    {\"id\": \"permit\", \"value\": \"B\"},\n    {\"id\": \"has_car\", \"value\": true},\n    {\"id\": \"has_dog\", \"value\": true}\n  ],\n  \"communes\": [\n    {\"name\": \"Morges\", \"canton\": \"VD\", \"exists\": true, \"factId\": \"from_municipality\"},\n    {\"name\": \"Lausanne\", \"canton\": \"VD\", \"exists\": true, \"factId\": \"to_municipality\"}\n  ],\n  \"restatement\": \"You are moving from Morges to Lausanne on 1 March 2026, with a B permit, a car, and a dog. This procedure covers moving within the canton of Vaud.\",\n  \"clarify\": null\n}"
+                "arguments": "{\n  \"thinking\": \"The user is stating they are moving from Morges to Lausanne on 1 March, mentioning they have a dog, a B permit, and a car. This matches the 'vd-moving' procedure which covers moving within the canton of Vaud. The user explicitly names two communes: Morges and Lausanne, both in canton Vaud (VD). The facts provided are: move_date (1 March), from_municipality (Morges), to_municipality (Lausanne), permit (B), has_car (true), has_dog (true). The other fields are not mentioned and should not be included.\",\n  \"procedure\": \"vd-moving\",\n  \"confidence\": 0.95,\n  \"facts\": [\n    {\"id\": \"move_date\", \"value\": \"2026-03-01\"},\n    {\"id\": \"from_municipality\", \"value\": \"Morges\"},\n    {\"id\": \"to_municipality\", \"value\": \"Lausanne\"},\n    {\"id\": \"permit\", \"value\": \"B\"},\n    {\"id\": \"has_car\", \"value\": true},\n    {\"id\": \"has_dog\", \"value\": true}\n  ],\n  \"communes\": [\n    {\"name\": \"Morges\", \"canton\": \"VD\", \"exists\": true, \"factId\": \"from_municipality\"},\n    {\"name\": \"Lausanne\", \"canton\": \"VD\", \"exists\": true, \"factId\": \"to_municipality\"}\n  ],\n  \"restatement\": \"You are moving from Morges to Lausanne on 1 March 2026, with a B permit, a car, and a dog. This procedure covers moving within the canton of Vaud.\",\n  \"clarify\": null\n}"
               }
             }
           ]
@@ -160,7 +160,7 @@
     ],
     "usage": {
       "prompt_tokens": 1198,
-      "completion_tokens": 388
+      "completion_tokens": 385
     }
   }
 }

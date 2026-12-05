@@ -155,7 +155,10 @@ export function createApertus(deps: {
 
     try {
       const toolSpec = toToolSpec(tool);
-      while (attempts < MAX_ATTEMPTS) {
+      // A cut-off answer gets one extra attempt, so the repair retry for an
+      // invalid answer is still there after it.
+      let cutOffs = 0;
+      while (attempts < MAX_ATTEMPTS + cutOffs) {
         signal?.throwIfAborted();
         const remaining = deadline - now();
         if (remaining <= 0) throw new ApertusError("apertus_timeout");
@@ -176,6 +179,17 @@ export function createApertus(deps: {
         usage.promptTokens += response.usage?.prompt_tokens ?? 0;
         usage.completionTokens += response.usage?.completion_tokens ?? 0;
 
+        if (response.choices[0]?.finish_reason === "length") {
+          // Cut off (e.g. the model pads its JSON with whitespace until
+          // max_tokens): echoing that output would only make the repair
+          // request too large. Ask again, briefly, without it.
+          if (cutOffs === 0) {
+            cutOffs = 1;
+            messages = [...messages, { role: "user", content: CUT_OFF_REPAIR }];
+            continue;
+          }
+          throw new ApertusError("model_output_invalid");
+        }
         const read = readToolCall(response, req);
         extraToolCalls += read.extraToolCalls;
         if (read.ok) {
@@ -203,6 +217,12 @@ export function createApertus(deps: {
 
   return { callTool };
 }
+
+/** The repair turn after an answer that hit max_tokens. */
+export const CUT_OFF_REPAIR =
+  "Your previous answer was cut off because it was too long. Call the tool " +
+  "again with a short answer: keep any reasoning under 50 words, no " +
+  "padding or repetition.";
 
 function toToolSpec(tool: ToolDefinition<z.ZodType>) {
   const parameters: Record<string, unknown> = z.toJSONSchema(tool.schema, {
