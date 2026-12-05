@@ -10,12 +10,14 @@ import {
   type CommuneSources,
   type FetchPage,
 } from "./commune-sources";
+import { createOfficialSearch, type OfficialSearch } from "./official-search";
 import { createPageCache } from "./page-cache";
 import type { RankFocus } from "./rank-links";
 import { recordingFetchPage, replayFetchPage } from "./recording";
 import { httpsTransport, safeFetch } from "./safe-fetch";
 
 export type { CommuneSources, PageSnapshot } from "./commune-sources";
+export type { OfficialSearch } from "./official-search";
 export type { RankFocus } from "./rank-links";
 
 /** Pages are public and change rarely; keep them for an hour per URL. */
@@ -58,4 +60,40 @@ export async function getCommuneSources(
     }),
   );
   return result;
+}
+
+/** Sitemaps and hub links are kept this long before they are read again. */
+const SEARCH_TTL_MS = 24 * 60 * 60 * 1000;
+let search: { at: number; instance: OfficialSearch } | undefined;
+
+/**
+ * Official pages (ch.ch, sem.admin.ch, vd.ch) for the queries, for the
+ * AI-drafted tier. Mock mode replays fixtures/web/: a page without a
+ * recording is skipped, so the search may come back empty.
+ */
+export async function searchOfficialPages(
+  queries: readonly string[],
+  options: { exclude?: readonly string[]; signal?: AbortSignal } = {},
+) {
+  const now = Date.now();
+  if (!search || now - search.at > SEARCH_TTL_MS) {
+    search = {
+      at: now,
+      instance: createOfficialSearch({
+        fetchPage: fetchPageForEnv(),
+        now: () => new Date(),
+      }),
+    };
+  }
+  const started = Date.now();
+  const pages = await search.instance.search(queries, options);
+  console.info(
+    JSON.stringify({
+      event: "sources.official_search",
+      queries: queries.length,
+      pages: pages.length,
+      ms: Date.now() - started,
+    }),
+  );
+  return pages;
 }
