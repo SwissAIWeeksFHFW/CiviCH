@@ -26,10 +26,36 @@ async function seedProfile(page: Page) {
   );
 }
 
-const hasProfileDb = (page: Page) =>
-  page.evaluate(async () =>
-    (await indexedDB.databases()).some((db) => db.name === "civich"),
-  );
+/**
+ * The stored profile record, or null. Reading doesn't create the database;
+ * the app itself may reopen it empty (e.g. to read the profile on load).
+ */
+const storedProfile = (page: Page) =>
+  page.evaluate(async () => {
+    const dbs = await indexedDB.databases();
+    if (!dbs.some((db) => db.name === "civich")) return null;
+    return new Promise<unknown>((resolve, reject) => {
+      const open = indexedDB.open("civich");
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const db = open.result;
+        if (!db.objectStoreNames.contains("profile")) {
+          db.close();
+          resolve(null);
+          return;
+        }
+        const get = db
+          .transaction("profile")
+          .objectStore("profile")
+          .get("current");
+        get.onsuccess = () => {
+          db.close();
+          resolve(get.result ?? null);
+        };
+        get.onerror = () => reject(get.error);
+      };
+    });
+  });
 
 async function startConversation(page: Page) {
   await page.goto("/");
@@ -63,7 +89,7 @@ test("confirming deletes the local profile and returns home", async ({
 }) => {
   await startConversation(page);
   await seedProfile(page);
-  expect(await hasProfileDb(page)).toBe(true);
+  expect(await storedProfile(page)).not.toBeNull();
 
   await page.getByRole("button", { name: "Start over" }).click();
   await page
@@ -76,11 +102,11 @@ test("confirming deletes the local profile and returns home", async ({
     name: "What do you need to do?",
   });
   await expect(home).toBeFocused();
-  expect(await hasProfileDb(page)).toBe(false);
+  expect(await storedProfile(page)).toBeNull();
 
   await page.reload();
   await expect(home).toBeVisible();
-  expect(await hasProfileDb(page)).toBe(false);
+  expect(await storedProfile(page)).toBeNull();
 });
 
 test("another tab holding the data blocks the wipe, with a message", async ({
