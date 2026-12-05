@@ -181,7 +181,7 @@ describe("handleIntake: first turn (classify_request)", () => {
         { text: giulia, facts: [] },
         { ...giuliaClassified, procedure: "vd-taxes" },
       ),
-    ).rejects.toThrow(/procedure must be null or one of: vd-moving/);
+    ).rejects.toThrow(/procedure must be null or one of: .*\bvd-moving\b/);
   });
 });
 
