@@ -12,6 +12,7 @@ import {
 import {
   AI_DRAFTED_UNAVAILABLE,
   FactsUnconfirmedError,
+  planDetails,
   startPlan,
 } from "./plan-events";
 
@@ -89,6 +90,33 @@ describe("startPlan, rule-checked tier", () => {
     ];
     expect(ids.length).toBeGreaterThan(0);
     for (const id of ids) expect(ready?.titles[id]).toEqual(expect.any(String));
+  });
+
+  it("sends the pack's details for every decided step (#141)", async () => {
+    const events = await collect(request(giulia.manifest.facts));
+    const details = byType(events, "layout_ready")?.details;
+    const { pack } = await loadPack("vd-moving");
+    const evaluation = evaluate(pack, giulia.manifest.facts);
+    expect(details).toEqual(planDetails(pack, evaluation));
+    const steps = Object.values(details?.steps ?? {});
+    expect(Object.keys(details?.steps ?? {}).sort()).toEqual(
+      evaluation.decisions.map((d) => d.stepId).sort(),
+    );
+    for (const step of steps) {
+      expect(step).not.toHaveProperty("applies_if");
+      expect(step).not.toHaveProperty("after");
+      expect(details?.offices[step.office], step.id).toBeDefined();
+      for (const id of step.sources) {
+        expect(
+          details?.sources.some((s) => s.id === id),
+          id,
+        ).toBe(true);
+      }
+    }
+    // The fixture predates some vd-moving steps (#168): compare by step.
+    for (const [id, step] of Object.entries(giulia.details?.steps ?? {})) {
+      expect(details?.steps[id], id).toEqual(step);
+    }
   });
 
   it("plans with missing facts: undecidable steps, no error", async () => {

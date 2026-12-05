@@ -1,5 +1,5 @@
 // Co-authored-by: Claude Code <noreply@anthropic.com>
-// Giulia's plan for the board until the /api/plan stream is wired (#69):
+// Giulia's demo plan for the board and its tests:
 // fixtures/giulia-plan.json, whose `details` carry the pack's step details,
 // offices and cited sources (kept equal to packs/vd-moving by
 // fixtures/fixtures.test.ts).

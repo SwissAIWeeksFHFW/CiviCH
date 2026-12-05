@@ -25,6 +25,7 @@ const events: PlanEvent[] = [
     type: "layout_ready",
     layout: giulia.layout,
     titles: { forward_mail: "Faire réexpédier votre courrier" },
+    details: giulia.details,
   },
 ];
 
@@ -40,6 +41,7 @@ describe("planStreamReducer", () => {
     expect(s.evaluation).toEqual(giulia.evaluation);
     expect(s.factCount).toBe(8);
     expect(s.titles.forward_mail).toBe("Faire réexpédier votre courrier");
+    expect(s.details).toEqual(giulia.details);
     expect(s.cards).toEqual({});
   });
 
