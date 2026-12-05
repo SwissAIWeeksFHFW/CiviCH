@@ -63,8 +63,10 @@ test("restatement, questions and the facts card", async ({ page }) => {
     "B permit",
     "Italian",
   ]);
-  // Answered questions don't keep their buttons.
-  await expect(chat.getByRole("button", { name: "B permit" })).toHaveCount(0);
+  // Answered questions don't keep their buttons: the only "B permit" left
+  // is the fact's chip, which opens its edit popover (#56).
+  await expect(chat.getByRole("button", { name: "B permit" })).toHaveCount(1);
+  await expect(facts.getByRole("button", { name: "B permit" })).toBeVisible();
 
   // Nothing is left to ask, so the composer says so instead of taking a
   // message the conversation has no answer for (#134).
@@ -149,9 +151,9 @@ test("the conversation works with the keyboard only", async ({ page }) => {
   // is one Shift+Tab before the first option.
   expect(await tabTo(page, /Why I need this/, 3, { back: true })).toBe(1);
 
-  // Tab order then goes through the options and reaches the composer, which
-  // is the last control.
-  await tabTo(page, /Your answer/, 8);
+  // Tab order then goes through the options and the fact chips (#56), and
+  // reaches the composer, which is the last control.
+  await tabTo(page, /Your answer/, 16);
 });
 
 test("the nationality question can be answered from the keyboard", async ({

@@ -73,6 +73,8 @@ export const messages = {
     demoNoUpdate:
       "Thanks. In this demo I can't update facts from your words yet, so here is what I understood again.",
     done: "That's all I need for now. Your steps will appear on the right.",
+    /** After a fact was changed or removed on its chip (#56). */
+    factsUpdated: "Got it, I've updated what I know about you.",
     thinking: "Thinking…",
     clarify:
       "I'm not sure which procedure you mean. Could you tell me a bit more?",
@@ -110,7 +112,14 @@ export const messages = {
   },
   facts: {
     title: "What I know about you",
-    hint: "Something wrong? Just tell me and I'll update your steps.",
+    hint: "Something wrong? Click a fact to change or remove it.",
+    /** Screen-reader text after a chip's label: the chip opens a popover. */
+    chipAction: "change or remove",
+    /** Popover title for one chip, e.g. "Morges → Lausanne". */
+    editTitle: "Change “{label}”",
+    remove: "Remove",
+    /** When no question is known for the fact, it can only be removed. */
+    removeOnly: "Remove it and I'll ask you again.",
     route: "{from} → {to}",
     fromDocument: "from your document",
     /** Chip text for yes/no facts, by fact id. */
