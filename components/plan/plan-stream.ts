@@ -1,7 +1,8 @@
 // Co-authored-by: Claude Code <noreply@anthropic.com>
 // The board's side of the /api/plan stream (ARCHITECTURE.md section 5):
 // fold PlanEvents into what the board shows. layout_ready brings the outline
-// cards (titles, phases, due dates); card_explained (#73) fills in their text.
+// cards (titles, phases, due dates) and the pack's step details (fees,
+// offices, documents; #141); card_explained (#73) fills in their text.
 // Pure: the fetch lives in plan-api.ts, the effect in use-plan-stream.ts.
 import { format } from "@/lib/i18n/format";
 import { messages } from "@/lib/i18n/messages";
@@ -9,6 +10,7 @@ import type {
   CardText,
   ErrorCode,
   Evaluation,
+  PlanDetails,
   PlanEvent,
   PlanLayout,
 } from "@/lib/schemas";
@@ -28,6 +30,8 @@ export type PlanStreamState = {
   layout: PlanLayout | null;
   /** Step id → pack title, for outline cards. */
   titles: Readonly<Record<string, string>>;
+  /** Pack step details, offices and sources (#141); null before layout_ready. */
+  details: PlanDetails | null;
   /** Step id → Apertus card text, as it arrives. */
   cards: Readonly<Record<string, CardText>>;
   failure: PlanFailure | null;
@@ -39,6 +43,7 @@ export const initialPlanStream: PlanStreamState = {
   evaluation: null,
   layout: null,
   titles: {},
+  details: null,
   cards: {},
   failure: null,
 };
@@ -82,6 +87,7 @@ function applyEvent(state: PlanStreamState, e: PlanEvent): PlanStreamState {
         status: "outline",
         layout: e.layout,
         titles: e.titles,
+        details: e.details,
       };
     case "card_explained":
       return { ...state, cards: { ...state.cards, [e.card.stepId]: e.card } };

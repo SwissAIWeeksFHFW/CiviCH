@@ -8,12 +8,6 @@
 import { Button } from "@/components/ui/button";
 import { messages } from "@/lib/i18n/messages";
 import type { PlanRequest } from "@/lib/schemas";
-import {
-  giuliaOffices,
-  giuliaPlan,
-  giuliaSources,
-  giuliaSteps,
-} from "./giulia-demo";
 import { PlanBoard } from "./plan-board";
 import { localToday } from "./plan-format";
 import { streamStatus } from "./plan-stream";
@@ -34,10 +28,9 @@ export function LivePlanBoard({
   anchorDate: string | null;
 }) {
   const { state, retry } = usePlanStream(request);
-  // Fees, offices, how-to and sources are not in the stream yet (#141): for vd-moving
-  // they come from fixtures/giulia-steps.json, which fixtures.test.ts keeps
-  // equal to the pack. Other steps show the stream's title only.
-  const forPack = request.packId === giuliaPlan.pack?.id;
+  // Fees, offices, how-to and sources come with layout_ready (#141); until
+  // then, and for steps without details, cards show the stream's title only.
+  const details = state.details;
 
   return (
     <div className="flex flex-col gap-4">
@@ -59,12 +52,12 @@ export function LivePlanBoard({
         <PlanBoard
           layout={state.layout}
           cards={state.cards}
-          steps={forPack ? giuliaSteps : {}}
+          steps={details?.steps ?? {}}
           titles={state.titles}
           progress={{}}
           evaluation={state.evaluation}
-          offices={forPack ? giuliaOffices : {}}
-          sources={forPack ? giuliaSources : []}
+          offices={details?.offices ?? {}}
+          sources={details?.sources ?? []}
           anchorDate={anchorDate}
           today={localToday()}
           to={to}

@@ -97,10 +97,20 @@ test("builds the user's own plan from /api/plan after the intake (#69)", async (
   await expect(steps.getByText("0 of 8 done")).toBeVisible();
   // Steps the fixture doesn't have: the board follows the engine.
   await expect(
-    steps.getByText("Prévenir les services industriels et votre opérateur"),
+    steps.getByRole("button", {
+      name: "Prévenir les services industriels et votre opérateur",
+    }),
   ).toBeVisible();
   await expect(
-    steps.getByText("Désinscrire votre chien de votre ancienne commune"),
+    steps.getByRole("button", {
+      name: "Désinscrire votre chien de votre ancienne commune",
+    }),
+  ).toBeVisible();
+  // Their details come with layout_ready (#141), so they get sources too.
+  await expect(
+    steps
+      .getByRole("region", { name: "Check it on the official pages" })
+      .getByText("Désinscrire votre chien de votre ancienne commune"),
   ).toBeVisible();
   await expect(steps.getByText("Before you move")).toBeVisible();
   await expect(steps.getByText(/More steps are on their way/)).toHaveCount(0);

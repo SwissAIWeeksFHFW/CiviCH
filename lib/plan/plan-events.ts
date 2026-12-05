@@ -1,7 +1,8 @@
 // Co-authored-by: Claude Code <noreply@anthropic.com>
 // The /api/plan pipeline up to the layout (ARCHITECTURE.md section 5, stages
 // 5–6): lock the confirmed facts, load the pack, evaluate every step, lay out
-// the board. Plan structure comes from the engine only (non-negotiable 5).
+// the board, with the pack's details for the steps it decides (#141). Plan
+// structure comes from the engine only (non-negotiable 5).
 // Card text (explain_steps, #73) and the run record (#79) come after
 // layout_ready and are not part of this module yet.
 //
@@ -13,10 +14,15 @@ import { factsHash } from "@/lib/run-record/manifest";
 import {
   ConfirmedFactSchema,
   type ConfirmedFact,
+  type Evaluation,
   type LoadedPack,
+  type Pack,
+  type PlanDetails,
+  PlanDetailsSchema,
   type PlanEvent,
   PlanEventSchema,
   type PlanRequest,
+  StepDetailSchema,
 } from "@/lib/schemas";
 
 export type PlanDeps = {
@@ -82,6 +88,39 @@ async function* ruleCheckedEvents(
     layout: layout(pack, evaluation, facts),
     // Every step, so outlines and "Not needed for you" both have a title.
     titles: Object.fromEntries(pack.steps.map((s) => [s.id, s.title])),
+    details: planDetails(pack, evaluation),
+  });
+}
+
+/**
+ * What the board renders for the steps the plan decides (#141): each pack
+ * step without its rule and dependencies, the offices those steps name and
+ * the sources they cite, in pack order.
+ */
+export function planDetails(pack: Pack, evaluation: Evaluation): PlanDetails {
+  const decided = new Set(evaluation.decisions.map((d) => d.stepId));
+  const steps = Object.fromEntries(
+    pack.steps
+      .filter((step) => decided.has(step.id))
+      .map((step) => [
+        step.id,
+        StepDetailSchema.parse(
+          Object.fromEntries(
+            Object.entries(step).filter(
+              ([key]) => key !== "applies_if" && key !== "after",
+            ),
+          ),
+        ),
+      ]),
+  );
+  const named = new Set(Object.values(steps).map((s) => s.office));
+  const cited = new Set(Object.values(steps).flatMap((s) => s.sources));
+  return PlanDetailsSchema.parse({
+    steps,
+    offices: Object.fromEntries(
+      Object.entries(pack.offices).filter(([id]) => named.has(id)),
+    ),
+    sources: pack.sources.filter((s) => cited.has(s.id)),
   });
 }
 
