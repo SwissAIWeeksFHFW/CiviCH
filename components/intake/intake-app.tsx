@@ -6,7 +6,7 @@
 // wired (#69).
 "use client";
 
-import { useEffect, useReducer, useRef } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 import { SiteFooter } from "@/app/(main)/_components/site-footer";
 import { SiteHeader } from "@/app/(main)/_components/site-header";
 import {
@@ -43,6 +43,8 @@ function firstMessage(start: IntakeStart): string {
 export function IntakeApp({ mock = false }: { mock?: boolean }) {
   const [state, dispatch] = useReducer(intakeReducer, initialIntakeState);
   const threadEnd = useRef<HTMLDivElement>(null);
+  // After Start over, home takes focus (the header button is gone).
+  const [startedOver, setStartedOver] = useState(false);
 
   // Keep the newest message in view; smooth only without reduced motion.
   useEffect(() => {
@@ -80,6 +82,7 @@ export function IntakeApp({ mock = false }: { mock?: boolean }) {
       <>
         <SiteHeader />
         <HomeScreen
+          focusTitle={startedOver}
           onStart={(start) =>
             dispatch({
               type: "startLive",
@@ -100,9 +103,14 @@ export function IntakeApp({ mock = false }: { mock?: boolean }) {
 
   return (
     <>
-      {/* Nothing is stored yet, so starting over only resets this screen;
-          the full wipe with confirmation comes with #57. */}
-      <SiteHeader onStartOver={() => dispatch({ type: "reset" })} />
+      {/* Start over asks, deletes the local profile, then resets this screen
+          (in-memory state, plan and any request in flight). */}
+      <SiteHeader
+        onStartOver={() => {
+          setStartedOver(true);
+          dispatch({ type: "reset" });
+        }}
+      />
       <div className="grid flex-1 grid-cols-1 md:h-[calc(100dvh-4.5rem)] md:flex-none md:grid-cols-2 md:grid-rows-[minmax(0,1fr)]">
         <section
           aria-label={messages.chat.regionLabel}

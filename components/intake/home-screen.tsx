@@ -2,6 +2,7 @@
 // Home screen from Figma v2 (36:45): big choices or free text.
 "use client";
 
+import { useEffect, useRef } from "react";
 import { messages } from "@/lib/i18n/messages";
 import { BigChoice } from "./big-choice";
 import { PromptInput } from "./prompt-input";
@@ -12,13 +13,25 @@ export type IntakeStart =
 
 type HomeScreenProps = {
   onStart: (start: IntakeStart) => void;
+  /** Move focus to the title on mount, e.g. after Start over (#57). */
+  focusTitle?: boolean;
 };
 
-export function HomeScreen({ onStart }: HomeScreenProps) {
+export function HomeScreen({ onStart, focusTitle = false }: HomeScreenProps) {
   const t = messages.home;
+  const title = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (focusTitle) title.current?.focus();
+  }, [focusTitle]);
   return (
     <main className="flex flex-1 flex-col items-center justify-center gap-5 px-6 py-10 text-center">
-      <h1 className="text-4xl font-bold md:text-hero">{t.title}</h1>
+      <h1
+        ref={title}
+        tabIndex={-1}
+        className="text-4xl font-bold outline-none md:text-hero"
+      >
+        {t.title}
+      </h1>
       <p className="text-lead text-muted-foreground">{t.subtitle}</p>
       <ul
         aria-label={t.choicesLabel}

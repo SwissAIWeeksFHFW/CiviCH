@@ -47,6 +47,7 @@ test.describe("home screen", () => {
     await expect(chat.getByText("With my dog")).toBeVisible();
 
     await page.getByRole("button", { name: "Start over" }).click();
+    await page.getByRole("button", { name: "Delete and start over" }).click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
       "What do you need to do?",
     );
