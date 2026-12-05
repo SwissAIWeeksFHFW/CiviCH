@@ -1,13 +1,88 @@
 // Co-authored-by: Claude Code <noreply@anthropic.com>
 import { z } from "zod";
-import { IdSchema, Sha256Schema, TierSchema } from "./common";
-import { CardTextSchema } from "./card";
+import { IdSchema, PackIdSchema, Sha256Schema, TierSchema } from "./common";
+import { CardTextSchema, TipSchema } from "./card";
 import { DraftPlanSchema } from "./draft";
 import { ErrorCodeSchema } from "./errors";
 import { EvaluationSchema } from "./evaluation";
+import { EvidenceSchema, JustificationSchema } from "./justification";
+import { BoundedFactSchema, FACTS_MAX } from "./fact";
 import { PlanLayoutSchema } from "./layout";
 import { PackRefSchema } from "./pack";
 import { RunManifestSchema } from "./run-manifest";
+
+/** Longest procedure name the browser may send (AI-drafted tier). */
+export const PROCEDURE_MAX = 200;
+/** Most cached cards a plan request may carry: more than any pack has steps. */
+export const CACHED_CARDS_MAX = 50;
+
+/**
+ * Caps for a cached card the browser sends back. CardTextSchema describes
+ * server output and has none, so a client could otherwise send megabytes per
+ * card before the route checks its mac. The largest card in
+ * fixtures/giulia-plan.json is 1.4 KB (summary 84, conclusion 127, quote 252,
+ * rule 89 characters; 2 quotes, 1 tip, 2 facts); these leave model-written
+ * cards several times that room.
+ */
+export const CARD_LIMITS = {
+  /** summary, conclusion and tip text. */
+  textMax: 1000,
+  /** One quote from a source snapshot. */
+  quoteMax: 2000,
+  /** AI-drafted tier: the model's reasoning summary. */
+  reasoningMax: 2000,
+  /** The step's JSONLogic rule, serialised. */
+  ruleMax: 4000,
+  /** Quotes in the justification; tips. */
+  itemsMax: 10,
+  /** Facts the step's rule reads, plus the anchor fact. */
+  factsMax: 20,
+} as const;
+
+const cardText = z.string().min(1).max(CARD_LIMITS.textMax);
+const quote = z.string().min(1).max(CARD_LIMITS.quoteMax);
+
+/** A CardText as the browser sends it back, with every field capped. */
+export const CachedCardSchema = CardTextSchema.extend({
+  summary: cardText,
+  why: JustificationSchema.extend({
+    facts_used: z.array(BoundedFactSchema).max(CARD_LIMITS.factsMax),
+    rule: z
+      .object({
+        id: IdSchema,
+        expr: z.string().max(CARD_LIMITS.ruleMax),
+        result: z.boolean().nullable(),
+      })
+      .nullable(),
+    missing: z.array(IdSchema).max(FACTS_MAX).optional(),
+    reasoning_summary: z.string().max(CARD_LIMITS.reasoningMax).optional(),
+    evidence: z
+      .array(EvidenceSchema.extend({ quote }))
+      .max(CARD_LIMITS.itemsMax),
+    conclusion: cardText,
+  }),
+  tips: z
+    .array(TipSchema.extend({ text: cardText, quote }))
+    .max(CARD_LIMITS.itemsMax),
+});
+export type CachedCard = z.infer<typeof CachedCardSchema>;
+
+/**
+ * POST /api/plan (ARCHITECTURE.md section 6). Facts arrive as the browser
+ * holds them; the server answers 422 `facts_unconfirmed` if any is not
+ * confirmed, rather than the schema refusing them with a 400.
+ */
+export const PlanRequestSchema = z.strictObject({
+  /** The pack to plan with, or null for the AI-drafted tier. */
+  packId: PackIdSchema.nullable(),
+  /** The procedure as classified or named, e.g. for the AI-drafted tier. */
+  procedure: z.string().trim().min(1).max(PROCEDURE_MAX),
+  facts: z.array(BoundedFactSchema).max(FACTS_MAX),
+  /** Cards from the browser's cache; the server re-checks each one. */
+  cachedCards: z.array(CachedCardSchema).max(CACHED_CARDS_MAX).optional(),
+  locale: z.string().max(20).optional(),
+});
+export type PlanRequest = z.infer<typeof PlanRequestSchema>;
 
 /** Everything the board and audit panel need for one plan. */
 export const PlanResultSchema = z.object({

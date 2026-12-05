@@ -4,7 +4,7 @@
 // understood (proposals only) and the questions still worth asking.
 import { z } from "zod";
 import { PackIdSchema } from "./common";
-import { FactSchema, type FactValue } from "./fact";
+import { BoundedFactSchema, FACTS_MAX, FactSchema } from "./fact";
 import { QuestionOptionSchema, QuestionSchema } from "./question";
 
 // Every size limit below applies to what the browser sends. This schema is
@@ -13,25 +13,10 @@ import { QuestionOptionSchema, QuestionSchema } from "./question";
 
 /** Longest user message accepted. */
 export const INTAKE_TEXT_MAX = 2000;
-/** Longest string fact value, alone or as an item of a list value. */
-export const FACT_TEXT_MAX = 500;
-/** Most items in a list fact value. */
-export const FACT_LIST_MAX = 50;
 /** Longest question text, "why" text, option value or option label. */
 export const QUESTION_TEXT_MAX = 500;
 /** Most options on a question. */
 export const QUESTION_OPTIONS_MAX = 50;
-
-function withinLimits(value: FactValue): boolean {
-  if (typeof value === "string") return value.length <= FACT_TEXT_MAX;
-  if (Array.isArray(value)) {
-    return (
-      value.length <= FACT_LIST_MAX &&
-      value.every((item) => item.length <= FACT_TEXT_MAX)
-    );
-  }
-  return true;
-}
 
 const questionText = z.string().min(1).max(QUESTION_TEXT_MAX);
 
@@ -52,13 +37,7 @@ export const IntakeRequestSchema = z.strictObject({
   /** The user's words, or the label of the widget answer they picked. */
   text: z.string().trim().min(1).max(INTAKE_TEXT_MAX),
   /** Everything the browser holds; only confirmed facts decide anything. */
-  facts: z
-    .array(
-      FactSchema.refine((f) => withinLimits(f.value), {
-        message: `fact values are at most ${FACT_TEXT_MAX} characters, lists at most ${FACT_LIST_MAX} items`,
-      }),
-    )
-    .max(100),
+  facts: z.array(BoundedFactSchema).max(FACTS_MAX),
   /**
    * Absent on the first turn: the server classifies the request. A pack id
    * (or null for the AI-drafted tier) once the procedure is known.

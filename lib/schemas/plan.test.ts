@@ -4,9 +4,17 @@ import {
   ApiErrorSchema,
   type CardText,
   type PlanLayout,
+  CACHED_CARDS_MAX,
+  CachedCardSchema,
+  CARD_LIMITS,
+  FACT_TEXT_MAX,
+  FACTS_MAX,
   PlanEventSchema,
+  PlanRequestSchema,
   PlanResultSchema,
+  PROCEDURE_MAX,
 } from "@/lib/schemas";
+import giuliaPlanJson from "@/fixtures/giulia-plan.json";
 import {
   justificationExample,
   runManifestExample,
@@ -107,5 +115,205 @@ describe("ApiErrorSchema", () => {
   it("parses a typed error body", () => {
     const body = { error: { code: "unknown_pack", message: "No such pack." } };
     expect(ApiErrorSchema.parse(body)).toEqual(body);
+  });
+});
+
+describe("PlanRequestSchema", () => {
+  const fact = { id: "has_dog", value: true, source: "user", confirmed: true };
+  const request = {
+    packId: "vd-moving",
+    procedure: "vd-moving",
+    facts: [fact],
+  };
+
+  it("accepts a rule-checked and an AI-drafted request", () => {
+    expect(PlanRequestSchema.safeParse(request).success).toBe(true);
+    expect(
+      PlanRequestSchema.safeParse({
+        packId: null,
+        procedure: "Become Swiss",
+        facts: [],
+        cachedCards: [card],
+        locale: "fr-CH",
+      }).success,
+    ).toBe(true);
+  });
+
+  it("leaves unconfirmed facts to the route (422, not 400)", () => {
+    expect(
+      PlanRequestSchema.safeParse({
+        ...request,
+        facts: [{ ...fact, confirmed: false }],
+      }).success,
+    ).toBe(true);
+  });
+
+  it.each([
+    ["no packId", { procedure: "x", facts: [] }],
+    ["an invalid packId", { ...request, packId: "VD Moving" }],
+    ["an empty procedure", { ...request, procedure: "  " }],
+    [
+      "a long procedure",
+      { ...request, procedure: "p".repeat(PROCEDURE_MAX + 1) },
+    ],
+    ["an unknown key", { ...request, extra: 1 }],
+    [
+      "too many facts",
+      { ...request, facts: Array.from({ length: FACTS_MAX + 1 }, () => fact) },
+    ],
+    [
+      "a fact value over the limit",
+      {
+        ...request,
+        facts: [{ ...fact, value: "v".repeat(FACT_TEXT_MAX + 1) }],
+      },
+    ],
+    [
+      "too many cached cards",
+      {
+        ...request,
+        cachedCards: Array.from({ length: CACHED_CARDS_MAX + 1 }, () => card),
+      },
+    ],
+  ])("refuses %s", (_, body) => {
+    expect(PlanRequestSchema.safeParse(body).success).toBe(false);
+  });
+});
+
+describe("CachedCardSchema", () => {
+  const giulia = PlanResultSchema.parse(giuliaPlanJson);
+  const big = (n: number) => "x".repeat(n);
+  const tip = { text: "Bring your permit.", source_id: "src", quote: "permis" };
+  const evidence = card.why.evidence[0] ?? {
+    source_id: "src",
+    quote: "q",
+    fetched: "2026-12-04",
+    sha256: "a".repeat(64),
+  };
+
+  it("accepts every card of the Giulia fixture", () => {
+    for (const c of Object.values(giulia.cards)) {
+      expect(CachedCardSchema.safeParse(c).success, c.stepId).toBe(true);
+    }
+  });
+
+  it("accepts a card right at the limits", () => {
+    const atLimits = {
+      ...card,
+      summary: big(CARD_LIMITS.textMax),
+      why: {
+        ...card.why,
+        conclusion: big(CARD_LIMITS.textMax),
+        evidence: Array.from({ length: CARD_LIMITS.itemsMax }, () => ({
+          ...evidence,
+          quote: big(CARD_LIMITS.quoteMax),
+        })),
+      },
+      tips: Array.from({ length: CARD_LIMITS.itemsMax }, () => ({
+        ...tip,
+        text: big(CARD_LIMITS.textMax),
+        quote: big(CARD_LIMITS.quoteMax),
+      })),
+    };
+    expect(CachedCardSchema.safeParse(atLimits).success).toBe(true);
+  });
+
+  const why = card.why;
+  it.each([
+    ["a long summary", { summary: big(CARD_LIMITS.textMax + 1) }],
+    [
+      "a long conclusion",
+      { why: { ...why, conclusion: big(CARD_LIMITS.textMax + 1) } },
+    ],
+    [
+      "a long quote",
+      {
+        why: {
+          ...why,
+          evidence: [{ ...evidence, quote: big(CARD_LIMITS.quoteMax + 1) }],
+        },
+      },
+    ],
+    [
+      "too many quotes",
+      {
+        why: {
+          ...why,
+          evidence: Array(CARD_LIMITS.itemsMax + 1).fill(evidence),
+        },
+      },
+    ],
+    ["too many tips", { tips: Array(CARD_LIMITS.itemsMax + 1).fill(tip) }],
+    ["a long tip", { tips: [{ ...tip, text: big(CARD_LIMITS.textMax + 1) }] }],
+    [
+      "a long tip quote",
+      { tips: [{ ...tip, quote: big(CARD_LIMITS.quoteMax + 1) }] },
+    ],
+    [
+      "a long rule",
+      {
+        why: {
+          ...why,
+          rule: { id: "r", expr: big(CARD_LIMITS.ruleMax + 1), result: true },
+        },
+      },
+    ],
+    [
+      "a long reasoning summary",
+      { why: { ...why, reasoning_summary: big(CARD_LIMITS.reasoningMax + 1) } },
+    ],
+    [
+      "too many facts used",
+      {
+        why: {
+          ...why,
+          facts_used: Array(CARD_LIMITS.factsMax + 1).fill({
+            id: "f",
+            value: true,
+            source: "user",
+            confirmed: true,
+          }),
+        },
+      },
+    ],
+    [
+      "an oversized fact used",
+      {
+        why: {
+          ...why,
+          facts_used: [
+            {
+              id: "f",
+              value: big(FACT_TEXT_MAX + 1),
+              source: "user",
+              confirmed: true,
+            },
+          ],
+        },
+      },
+    ],
+    [
+      "the review's 200,000-character card",
+      {
+        summary: big(200_000),
+        why: { ...why, evidence: Array(1000).fill(evidence) },
+        tips: Array(1000).fill(tip),
+      },
+    ],
+  ])("refuses %s", (_, change) => {
+    expect(CachedCardSchema.safeParse({ ...card, ...change }).success).toBe(
+      false,
+    );
+  });
+
+  it("is what PlanRequestSchema checks cached cards with", () => {
+    expect(
+      PlanRequestSchema.safeParse({
+        packId: "vd-moving",
+        procedure: "vd-moving",
+        facts: [],
+        cachedCards: [{ ...card, summary: big(CARD_LIMITS.textMax + 1) }],
+      }).success,
+    ).toBe(false);
   });
 });
