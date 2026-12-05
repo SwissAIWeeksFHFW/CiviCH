@@ -5,6 +5,7 @@
 import { PackLoadError } from "@/lib/engine/pack-errors";
 import { toNdjsonStream } from "@/lib/plan/ndjson";
 import { liveCommuneSteps } from "@/lib/plan/live-commune-steps";
+import { liveDraft } from "@/lib/plan/live-draft";
 import { cachedPackLoader } from "@/lib/plan/packs";
 import { FactsUnconfirmedError, startPlan } from "@/lib/plan/plan-events";
 import { type ErrorCode, PlanRequestSchema } from "@/lib/schemas";
@@ -57,6 +58,7 @@ export async function POST(request: Request): Promise<Response> {
     events = await startPlan(parsed.data, {
       loadPack,
       communeSteps: liveCommuneSteps,
+      ...(parsed.data.packId === null && { draft: liveDraft() }),
     });
   } catch (err) {
     if (err instanceof FactsUnconfirmedError) {

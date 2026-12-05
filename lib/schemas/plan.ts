@@ -3,7 +3,7 @@ import { CommuneStepsSchema } from "./commune";
 import { z } from "zod";
 import { IdSchema, PackIdSchema, Sha256Schema, TierSchema } from "./common";
 import { CardTextSchema, TipSchema } from "./card";
-import { DraftPlanSchema } from "./draft";
+import { AiDraftSchema, DraftPlanSchema } from "./draft";
 import { ErrorCodeSchema } from "./errors";
 import { EvaluationSchema } from "./evaluation";
 import { EvidenceSchema, JustificationSchema } from "./justification";
@@ -124,11 +124,23 @@ export const PlanResultSchema = z.object({
 });
 export type PlanResult = z.infer<typeof PlanResultSchema>;
 
+/** What the AI-drafted tier is doing before its draft is ready. */
+export const ResearchStageSchema = z.enum([
+  /** Searching the official pages we already hold. */
+  "known_sources",
+  /** Searching official websites for what those pages don't cover. */
+  "web",
+  /** Writing the plan from the pages found. */
+  "drafting",
+]);
+export type ResearchStage = z.infer<typeof ResearchStageSchema>;
+
 /**
  * One line of the /api/plan NDJSON stream. Order: facts_locked → pack_loaded →
  * rules_evaluated (rule-checked only) → layout_ready → card_explained × n
  * and commune_steps × 0–2, interleaved → run_record_ready; error may appear
- * at any point.
+ * at any point. AI-drafted tier: facts_locked → pack_loaded → research × 1–3
+ * → draft_ready → layout_ready.
  */
 export const PlanEventSchema = z.discriminatedUnion("type", [
   z.object({
@@ -163,6 +175,17 @@ export const PlanEventSchema = z.discriminatedUnion("type", [
     /** Steps generated from one commune's official pages (stage 7c). */
     type: z.literal("commune_steps"),
     commune: CommuneStepsSchema,
+  }),
+  z.object({
+    /** AI-drafted tier: a research stage started; `sources` pages so far. */
+    type: z.literal("research"),
+    stage: ResearchStageSchema,
+    sources: z.number().int().nonnegative(),
+  }),
+  z.object({
+    /** AI-drafted tier: the drafted steps, quotes checked. */
+    type: z.literal("draft_ready"),
+    draft: AiDraftSchema,
   }),
   z.object({
     type: z.literal("run_record_ready"),

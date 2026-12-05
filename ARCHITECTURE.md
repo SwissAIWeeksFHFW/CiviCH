@@ -289,7 +289,20 @@ sequenceDiagram
 
 **Explain granularity.** One `explain_steps` call per step with bounded concurrency (default 3), so cards fill independently and cache per step. Batching several steps per call is allowed if latency requires it.
 
-**AI-drafted tier.** `/api/plan` with `packId: null` → `pack_loaded {tier: "ai_drafted"}` → one `draft_plan` call (facts + any official pages we have for the procedure) returning a `DraftPlan`: ordered phases, an anchor fact (or null) and steps with `phase`, `after` and optional `deadline` → the draft is validated (step ids unique, `after` references exist, phase rule, no cycles; failure → repair retry, then `model_output_invalid`) → `layoutSteps(draft as LayoutInput, facts)` with every step `included`; there is no pack and no `evaluate` → `layout_ready` → `explain_steps` per drafted step, with the draft's step as the step definition → `card_explained` × n (quote check still applies; `rule: null`, `reasoning_summary` set, "Confirm with: {office}") → `run_record_ready`. No `rules_evaluated`.
+**AI-drafted tier** (#78, `lib/plan/draft-events.ts`). For a request no pack matches.
+
+- *Intake* (`lib/intake/scope-task.ts`): when `classify_request` returns `procedure: null`, `scope_task` decides whether it is a Vaud administrative procedure at all (otherwise a `clarify` reply), names it (`task`, sent back as `/api/plan`'s `procedure`), restates it, and drafts at most 5 typed questions with a `why`. Code refuses bad ids, choices without options and identity questions (names, numbers, addresses). The browser asks them itself; typed answers go through `record_fact` with a one-fact stand-in pack.
+- *Plan*: `facts_locked` → `pack_loaded {tier: "ai_drafted"}` → `research {stage}` × 1–3 → `draft_ready` → `layout_ready`:
+  1. `plan_research`: subgoals and French search queries.
+  2. BM25 over every `packs/*/sources.json` snapshot (`lib/retrieval/`), deterministic, no embeddings.
+  3. `check_coverage`: the subgoals those passages miss (if it fails, each subgoal's first query is used).
+  4. Only those gaps are searched on official sites (`lib/sources/official-search.ts`): ch.ch and sem.admin.ch sitemaps ranked by URL slug, vd.ch by a best-first walk from its theme hubs (its sub-sitemaps are disallowed by robots.txt). robots.txt obeyed, ≤ 8 pages read, ≤ 4 kept. Queries are generic and never leave the server.
+  5. `draft_plan`: steps written only from those pages; structure checked with a repair retry (`checkDraft`).
+  6. Quote check (`verifyDraft`): failing quotes dropped and counted; deadline, fee and documents only from pages the step's evidence cites; summaries lose sentences with figures. A step left without evidence stays with no claims, but keeps `sources`: the pages its claims cited.
+  7. `check_evidence`: Apertus lists only quotes that clearly concern another procedure, and those are dropped; when unsure a quote stays (if the call fails, the verbatim quotes stay). A page leaves a step's `sources` only when all its quotes there were dropped.
+  8. `layoutSteps` lays the steps out; `draft_ready` lists only the pages the checked claims cite.
+
+  The board shows "✎ AI-drafted · not rule-checked", the reasoning summary, and per step "Source: {host}" linking each page the step was written from (snapshot or page found online), plus "Confirm with: {office}". If the wording didn't match, the step says "Check the source · confirm with {office}". "⚠ Unverified · ask {office}" appears only when no page backs the step. The web search reads HTML pages only, never PDFs or office files. Not yet: `explain_steps` cards and the run record for this tier (the draft is not replayable yet).
 
 **Re-planning and what-ifs.** Editing a fact re-runs stages 5–6 (milliseconds) and stage 7 only for steps whose explain input changed. The explanation cache lives in the browser (IndexedDB, keyed by `CardText.cacheKey`). The client sends its cached cards with `/api/plan`; for each one the server (1) checks `mac`, (2) recomputes the step's `cacheKey` from the current request, (3) re-verifies the quotes, and only then re-emits it as `card_explained {cached: true}`. Any failed check → the card is discarded and regenerated. The server stays stateless and every run record is complete.
 

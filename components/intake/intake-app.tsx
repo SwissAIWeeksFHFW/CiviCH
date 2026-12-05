@@ -23,7 +23,7 @@ import { PlanBoard } from "@/components/plan/plan-board";
 import { localToday } from "@/components/plan/plan-format";
 import { PlanTimeline } from "@/components/plan/plan-timeline";
 import { messages } from "@/lib/i18n/messages";
-import type { ConfirmedFact } from "@/lib/schemas";
+import { type ConfirmedFact, PROCEDURE_MAX } from "@/lib/schemas";
 import { AnswerPills, AnswerWidget } from "./answer-widgets";
 import { AssistantMessage, UserBubble } from "./chat-messages";
 import { demoScript } from "./demo-script";
@@ -36,6 +36,7 @@ import {
   intakeReducer,
   pendingAsk,
   type IntakeAction,
+  type IntakeState,
 } from "./intake-flow";
 import { PromptInput } from "./prompt-input";
 import { useProfileFacts } from "./use-profile-facts";
@@ -45,6 +46,15 @@ import { WhyPopover } from "./why-popover";
 function factText(facts: readonly ConfirmedFact[], id: string): string | null {
   const value = facts.find((f) => f.id === id)?.value;
   return typeof value === "string" ? value : null;
+}
+
+/**
+ * /api/plan's `procedure`: the pack id, or for a procedure without a pack
+ * what Apertus understood it to be (falling back to the user's words).
+ */
+function planProcedure(state: IntakeState): string {
+  const text = state.packId ?? state.task ?? state.context;
+  return text.trim().slice(0, PROCEDURE_MAX) || messages.plan.titleFallback;
 }
 
 function firstMessage(start: IntakeStart): string {
@@ -263,14 +273,15 @@ export function IntakeApp({ mock = false }: { mock?: boolean }) {
           aria-label={messages.steps.regionLabel}
           className="overflow-y-auto bg-background px-6 pt-10 pb-14 md:px-12"
         >
-          {/* No board when the procedure has no pack (packId stays unset). */}
+          {/* No board until the procedure is known (packId unset); a
+              procedure without a pack (null) gets an AI-drafted plan. */}
           {state.mode === "live" &&
           state.packId !== undefined &&
           state.phase === "done" ? (
             <LivePlanBoard
               request={{
                 packId: state.packId,
-                procedure: state.packId,
+                procedure: planProcedure(state),
                 facts: state.facts,
               }}
               // vd-moving's destination and anchor fact.

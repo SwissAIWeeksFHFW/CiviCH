@@ -61,6 +61,7 @@ export async function POST(request: Request): Promise<Response> {
       prompts: {
         classifyRequest: loadPrompt("classifyRequest").text,
         recordFact: loadPrompt("recordFact").text,
+        scopeTask: loadPrompt("scopeTask").text,
       },
       today:
         env.mock || env.record

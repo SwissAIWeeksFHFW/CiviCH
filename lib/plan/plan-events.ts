@@ -7,7 +7,8 @@
 // commune left and the one moved to, the steps Apertus generated from their
 // official pages, one commune_steps event each. They are extra steps; the
 // engine's steps stay as they are. Card text (explain_steps, #73) and the
-// run record (#79) are not part of this module yet.
+// run record (#79) are not part of this module yet. Requests without a pack
+// go to the AI-drafted tier (lib/plan/draft-events.ts, #78).
 //
 // startPlan checks what can fail before any event is sent (unconfirmed facts,
 // unknown pack), so the route can still answer with an HTTP error. Once
@@ -29,6 +30,7 @@ import {
   StepDetailSchema,
 } from "@/lib/schemas";
 import { type CommuneStepsContext, communesOfMove } from "./commune-steps";
+import { aiDraftedEvents, type DraftDeps } from "./draft-events";
 
 export type PlanDeps = {
   /** Loads a pack; throws PackLoadError (`unknown_pack`) if there is none. */
@@ -43,6 +45,11 @@ export type PlanDeps = {
     role: "from" | "to",
     ctx: CommuneStepsContext,
   ): Promise<CommuneSteps>;
+  /**
+   * The AI-drafted tier (lib/plan/draft-events.ts), for requests without a
+   * pack. Without it such a request gets AI_DRAFTED_UNAVAILABLE.
+   */
+  draft?: DraftDeps;
 };
 
 /** A fact in the request is not confirmed (422 `facts_unconfirmed`). */
@@ -53,7 +60,7 @@ export class FactsUnconfirmedError extends Error {
   }
 }
 
-/** Fixed text: the AI-drafted tier (#78) is not built yet. */
+/** Fixed text: the server was started without the AI-drafted tier. */
 export const AI_DRAFTED_UNAVAILABLE =
   "Plans for procedures without checked rules are not available yet.";
 
@@ -69,7 +76,11 @@ export async function startPlan(
   if (!parsed.success) throw new FactsUnconfirmedError();
   const facts = parsed.data;
 
-  if (req.packId === null) return aiDraftedEvents(facts);
+  if (req.packId === null) {
+    return deps.draft
+      ? aiDraftedEvents(req, facts, deps.draft)
+      : unavailableEvents(facts);
+  }
   const loaded = await deps.loadPack(req.packId);
   return ruleCheckedEvents(facts, loaded, deps);
 }
@@ -164,7 +175,7 @@ export function planDetails(pack: Pack, evaluation: Evaluation): PlanDetails {
   });
 }
 
-async function* aiDraftedEvents(
+async function* unavailableEvents(
   facts: readonly ConfirmedFact[],
 ): AsyncGenerator<PlanEvent> {
   yield factsLocked(facts);

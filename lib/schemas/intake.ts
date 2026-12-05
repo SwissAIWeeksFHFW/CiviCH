@@ -59,6 +59,11 @@ export const IntakeResponseSchema = z.object({
       packId: PackIdSchema.nullable(),
       confidence: z.number().min(0).max(1),
       restatement: z.string().min(1),
+      /**
+       * AI-drafted tier (packId null): the procedure in a few words, sent
+       * back as /api/plan's `procedure`.
+       */
+      task: z.string().min(1).max(200).optional(),
     })
     .optional(),
   /** One clarifying question when the request was not understood well enough. */

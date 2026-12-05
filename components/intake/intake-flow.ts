@@ -89,7 +89,14 @@ export type IntakeState = {
   seen: Question[];
   /** What the user wrote to describe the procedure, for (re)classifying. */
   context: string;
-  packId: string | undefined;
+  /**
+   * The procedure's pack; null for one without a pack (AI-drafted tier,
+   * whose questions Apertus drafted and the browser asks itself); undefined
+   * until the procedure is known.
+   */
+  packId: string | null | undefined;
+  /** AI-drafted tier: the procedure in a few words, for /api/plan. */
+  task: string | undefined;
   /** The request IntakeApp should send now, if any. */
   request: PendingRequest | null;
   /** The last request sent, so a failure can be retried. */
@@ -146,6 +153,7 @@ export const initialIntakeState: IntakeState = {
   seen: [],
   context: "",
   packId: undefined,
+  task: undefined,
   request: null,
   lastRequest: null,
   requestSeq: 0,
@@ -272,8 +280,8 @@ function withChangedFacts(
   const updated = { ...state, facts };
   if (state.phase !== "done") return updated;
   if (state.mode === "live") {
-    // No pack (AI-drafted tier, not built yet): nothing to ask again.
-    if (state.packId === undefined) return updated;
+    // A procedure without a pack has no engine to ask again.
+    if (state.packId === undefined || state.packId === null) return updated;
     return withRequest(
       {
         ...updated,
@@ -314,13 +322,12 @@ function onResponse(
           }),
         };
       }
-      if (r.procedure.packId === null) {
-        return noPack(base, r.procedure.restatement);
-      }
       return {
         ...base,
         phase: "confirm",
+        // null: no pack, the questions are Apertus's (AI-drafted tier).
         packId: r.procedure.packId,
+        task: r.procedure.task,
         proposed: r.proposedFacts,
         entries: push(
           state,
@@ -393,23 +400,6 @@ function onResponse(
     case "next":
       return askNextOrFinish(base, state.facts);
   }
-}
-
-/** No pack: the AI-drafted tier (US-13) is not built yet, so say so. */
-function noPack(state: IntakeState, restatement?: string): IntakeState {
-  return {
-    ...state,
-    phase: "done",
-    request: null,
-    packId: undefined,
-    entries: push(
-      state,
-      ...(restatement
-        ? [{ role: "assistant" as const, text: restatement }]
-        : []),
-      { role: "assistant", text: t.noPack },
-    ),
-  };
 }
 
 /** Restart the conversation from the user's first words on the demo script. */
@@ -505,8 +495,8 @@ export function intakeReducer(
         facts: action.facts ?? [],
         entries: [{ id: 0, role: "user", text: action.text }],
       };
-      if (action.packId === null) return noPack(started);
-      if (action.packId !== undefined) {
+      // No pack (picked on the home screen): Apertus scopes the procedure.
+      if (action.packId !== undefined && action.packId !== null) {
         // The procedure is known: no model call, the engine asks.
         return withRequest({ ...started, packId: action.packId }, "begin", {
           text: clip(action.text),
@@ -534,7 +524,11 @@ export function intakeReducer(
       const { request } = state;
       if (request?.id !== action.id) return state;
       if (request.kind === "begin" && action.code === "unknown_pack") {
-        return noPack(state);
+        // The picked procedure has no pack after all: classify the words.
+        return withRequest({ ...state, packId: undefined }, "classify", {
+          text: state.context,
+          facts: state.facts,
+        });
       }
       if (state.fallback) {
         // Mock mode: a request without a recording is expected, not an
@@ -580,6 +574,13 @@ export function intakeReducer(
         const facts = state.proposed
           .map((f): ConfirmedFact => ({ ...f, confirmed: true }))
           .reduce(withFact, state.facts);
+        if (state.packId === null) {
+          // AI-drafted tier: the browser holds every drafted question.
+          return askNextOrFinish({ ...state, proposed: [] }, facts, {
+            role: "user",
+            text: messages.answers.yes,
+          });
+        }
         return withRequest(
           {
             ...state,
@@ -732,7 +733,7 @@ export function intakeReducer(
       };
       const facts = withFact(state.facts, fact);
       const answered: NewEntry = { role: "user", text: action.answer.label };
-      if (state.mode === "live") {
+      if (state.mode === "live" && state.packId !== null) {
         // The engine may open new questions (e.g. a B permit asks about
         // its expiry), so the server decides what comes next.
         return withRequest(

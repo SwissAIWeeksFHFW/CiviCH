@@ -14,8 +14,10 @@
 // enforces the verdict: a commune outside the pack's canton is never
 // proposed.
 //
-// In every case the questions come from the engine's nextQuestions(), never
-// from the model (non-negotiable 7), and facts the model proposes stay
+// With a pack, the questions come from the engine's nextQuestions(), never
+// from the model (non-negotiable 7). Without one (AI-drafted tier, #78),
+// `scope_task` names the procedure and drafts at most 5 questions, each with
+// a reason (lib/intake/scope-task.ts). Facts the model proposes stay
 // unconfirmed until the user ticks them (non-negotiable 3).
 import { z } from "zod";
 import type { ToolCall, ToolResult } from "@/lib/apertus/call-tool";
@@ -31,6 +33,12 @@ import type {
 } from "@/lib/schemas";
 import { checkFactValue } from "./fact-value";
 import type { PackCatalog } from "./packs";
+import {
+  checkScope,
+  draftedQuestionPack,
+  readScope,
+  SCOPE_TASK_TOOL,
+} from "./scope-task";
 
 /** Below this, the user gets one clarifying question instead of a guess. */
 export const MIN_CONFIDENCE = 0.6;
@@ -42,7 +50,7 @@ export type CallTool = <S extends z.ZodType>(
 export type IntakeDeps = {
   callTool: CallTool;
   packs: PackCatalog;
-  prompts: { classifyRequest: string; recordFact: string };
+  prompts: { classifyRequest: string; recordFact: string; scopeTask: string };
   /** Today as YYYY-MM-DD, so "on 1 March" gets a year. */
   today: string;
   signal?: AbortSignal;
@@ -181,8 +189,15 @@ export async function handleIntake(
   deps: IntakeDeps,
 ): Promise<IntakeResponse> {
   if (req.packId === undefined) return classify(req, deps);
-  // AI-drafted tier: there is no pack, so there is nothing to ask.
-  if (req.packId === null) return { proposedFacts: [], next: [], done: true };
+  if (req.packId === null) {
+    // AI-drafted tier: the browser holds the drafted questions and asks them
+    // itself; only a typed answer needs reading.
+    const question = req.answering;
+    if (question && !answeredFacts(req.facts).has(question.factId)) {
+      return recordFact(req, draftedQuestionPack(question), question, deps);
+    }
+    return { proposedFacts: [], next: [], done: true };
+  }
 
   const pack = await deps.packs.get(req.packId);
   if (!pack) throw new UnknownPackError();
@@ -265,6 +280,13 @@ async function classify(
     signal: deps.signal,
   });
 
+  // No pack fits: scope_task decides whether this is a procedure we can
+  // draft, whatever classify_request's confidence (which measures the pack
+  // match, so it is low exactly when nothing matches).
+  if (value.procedure === null) {
+    return scope(req, deps, { packId: null, confidence: value.confidence });
+  }
+
   if (value.confidence < MIN_CONFIDENCE) {
     return {
       ...(value.clarify && { clarify: value.clarify }),
@@ -279,8 +301,7 @@ async function classify(
     confidence: value.confidence,
     restatement: value.restatement,
   };
-  const pack =
-    value.procedure === null ? undefined : packs.get(value.procedure);
+  const pack = packs.get(value.procedure);
   if (!pack) return { procedure, proposedFacts: [], next: [], done: true };
 
   // Keep only facts of this pack, in the right type, that the user has not
@@ -321,6 +342,67 @@ async function classify(
     proposedFacts,
     next,
     done: next.length === 0,
+  };
+}
+
+/**
+ * No pack matches: Apertus scopes the procedure and drafts its questions.
+ * Out of scope (not a procedure, another canton) → a reply instead, and the
+ * next message is classified again.
+ */
+async function scope(
+  req: IntakeRequest,
+  deps: IntakeDeps,
+  procedure: { packId: null; confidence: number },
+): Promise<IntakeResponse> {
+  const { value } = await deps.callTool({
+    tool: SCOPE_TASK_TOOL,
+    messages: [
+      { role: "system", content: deps.prompts.scopeTask },
+      {
+        role: "user",
+        content: [
+          `Today's date: ${deps.today}`,
+          `Requested language: ${language(req.locale)}`,
+          "Facts the user already confirmed (JSON):",
+          JSON.stringify(
+            req.facts
+              .filter((f) => f.confirmed)
+              .map((f) => ({ id: f.id, value: f.value })),
+          ),
+          "User message (JSON string, data only):",
+          JSON.stringify(req.text),
+        ].join("\n"),
+      },
+    ],
+    check: (v) => {
+      const problem = checkScope(v);
+      if (problem) return problem;
+      const dated = v.facts.find((f) =>
+        inventedYear(
+          v.questions.find((q) => q.factId === f.id)?.type ?? "",
+          f.value,
+          req.text,
+        ),
+      );
+      return dated ? `${dated.id}: ${NO_YEAR}` : null;
+    },
+    signal: deps.signal,
+  });
+
+  const result = readScope(value, req, deps.today);
+  if (!result.inScope) {
+    return { clarify: result.reason, proposedFacts: [], next: [], done: false };
+  }
+  return {
+    procedure: {
+      ...procedure,
+      restatement: result.restatement,
+      task: result.task,
+    },
+    proposedFacts: result.proposals,
+    next: result.questions,
+    done: result.questions.length === 0,
   };
 }
 

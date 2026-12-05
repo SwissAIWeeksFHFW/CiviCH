@@ -218,8 +218,8 @@ describe("startPlan, commune steps (#186)", () => {
   });
 });
 
-describe("startPlan, AI-drafted tier", () => {
-  it("says the tier is not available yet (#78)", async () => {
+describe("startPlan, AI-drafted tier without the tier wired", () => {
+  it("says the tier is not available", async () => {
     const events = await collect({
       packId: null,
       procedure: "Become Swiss",

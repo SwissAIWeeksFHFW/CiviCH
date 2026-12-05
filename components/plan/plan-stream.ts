@@ -3,11 +3,14 @@
 // fold PlanEvents into what the board shows. layout_ready brings the outline
 // cards (titles, phases, due dates) and the pack's step details (fees,
 // offices, documents; #141); card_explained (#73) fills in their text;
-// commune_steps (#186) brings each commune's generated steps.
+// commune_steps (#186) brings each commune's generated steps. Without a pack
+// (#78), research events say what Apertus is reading and draft_ready brings
+// the AI-drafted steps.
 // Pure: the fetch lives in plan-api.ts, the effect in use-plan-stream.ts.
 import { format } from "@/lib/i18n/format";
 import { messages } from "@/lib/i18n/messages";
 import type {
+  AiDraft,
   CardText,
   CommuneSteps,
   ErrorCode,
@@ -15,6 +18,7 @@ import type {
   PlanDetails,
   PlanEvent,
   PlanLayout,
+  ResearchStage,
 } from "@/lib/schemas";
 
 /** An API error code, or what went wrong before one could be read. */
@@ -38,6 +42,10 @@ export type PlanStreamState = {
   cards: Readonly<Record<string, CardText>>;
   /** Generated steps of the commune left and the one moved to (#186). */
   communes: Readonly<Partial<Record<CommuneSteps["role"], CommuneSteps>>>;
+  /** AI-drafted tier: the research stage running, and pages found so far. */
+  research: { stage: ResearchStage; sources: number } | null;
+  /** AI-drafted tier: the drafted steps, quotes checked (#78). */
+  draft: AiDraft | null;
   failure: PlanFailure | null;
 };
 
@@ -50,6 +58,8 @@ export const initialPlanStream: PlanStreamState = {
   details: null,
   cards: {},
   communes: {},
+  research: null,
+  draft: null,
   failure: null,
 };
 
@@ -104,6 +114,10 @@ function applyEvent(state: PlanStreamState, e: PlanEvent): PlanStreamState {
         ...state,
         communes: { ...state.communes, [e.commune.role]: e.commune },
       };
+    case "research":
+      return { ...state, research: { stage: e.stage, sources: e.sources } };
+    case "draft_ready":
+      return { ...state, draft: e.draft };
     case "pack_loaded":
     case "run_record_ready":
       return state;
@@ -131,7 +145,23 @@ export function streamStatus(state: PlanStreamState): string {
       n === 1 ? t.stepsApplyOne : format(t.stepsApply, { n: String(n) }),
     );
   }
-  if (state.status === "loading") parts.push(t.loading);
-  if (state.status === "outline") parts.push(t.explaining);
+  if (state.status === "loading") parts.push(researchStatus(state.research));
+  // A drafted plan has no card text still to come.
+  if (state.status === "outline" && !state.draft) parts.push(t.explaining);
   return parts.join(" · ");
+}
+
+/** What the AI-drafted tier is reading, or "Building your plan…". */
+function researchStatus(research: PlanStreamState["research"]): string {
+  if (!research) return t.loading;
+  switch (research.stage) {
+    case "known_sources":
+      return t.researchKnown;
+    case "web":
+      return t.researchWeb;
+    case "drafting":
+      return research.sources === 1
+        ? t.researchDraftingOne
+        : format(t.researchDrafting, { n: String(research.sources) });
+  }
 }
