@@ -88,7 +88,8 @@ export const messages = {
     no: "No",
     notQuite: "Not quite",
     ok: "OK",
-    why: "Why I ask",
+    /** Name of the ⓘ button next to a question, and its popover title. */
+    why: "Why I need this",
     invalidDate: "Enter a full date.",
   },
   facts: {

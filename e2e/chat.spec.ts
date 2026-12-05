@@ -32,8 +32,20 @@ test("restatement, questions and the facts card", async ({ page }) => {
   await expect(
     chat.getByText("Will any children move with you?"),
   ).toBeVisible();
-  await chat.getByText("Why I ask").click();
-  await expect(chat.getByText(/extra steps with their school/)).toBeVisible();
+  // "Why I need this" (#55): click opens the pack's why, Esc closes it and
+  // gives focus back; Enter on the focused button opens it again.
+  const why = chat.getByRole("button", { name: "Why I need this" }).last();
+  await expect(why).toHaveAttribute("aria-expanded", "false");
+  await why.click();
+  const popover = page.getByRole("dialog", { name: "Why I need this" });
+  await expect(popover).toContainText(/extra steps with their school/);
+  await expect(why).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Escape");
+  await expect(popover).toBeHidden();
+  await expect(why).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(popover).toBeVisible();
+  await page.keyboard.press("Escape");
   await chat.getByRole("button", { name: "No", exact: true }).click();
 
   await chat.getByRole("button", { name: "B permit" }).click();
