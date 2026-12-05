@@ -242,6 +242,50 @@ describe("handleIntake: first turn (classify_request)", () => {
     );
   });
 
+  it("walks Versoix → gland across turns without re-asking Montreux (#195)", async () => {
+    // Turn 1: Versoix is in GE, so only Montreux is proposed.
+    const first = await run(
+      { text: "Im moving to Versoix from montreux", facts: [] },
+      {
+        ...giuliaClassified,
+        facts: [
+          { id: "from_municipality", value: "montreux" },
+          { id: "to_municipality", value: "Versoix" },
+        ],
+      },
+    );
+    expect(first.res.proposedFacts.map((f) => [f.id, f.value])).toEqual([
+      ["from_municipality", "Montreux"],
+    ]);
+    expect(first.res.clarify).toMatch(/Versoix is in canton GE/);
+    expect(first.res.clarify).not.toMatch(/Montreux/);
+
+    // The user ticks Montreux, then corrects the destination.
+    const facts = first.res.proposedFacts.map((f) => ({
+      ...f,
+      confirmed: true,
+    }));
+    const second = await run(
+      { text: "Im moving to Versoix from montreux\nI meant to gland", facts },
+      {
+        ...giuliaClassified,
+        facts: [
+          { id: "from_municipality", value: "Montreux" },
+          { id: "to_municipality", value: "gland" },
+        ],
+      },
+    );
+    // The model sees what is already confirmed, and only the change comes back.
+    expect(second.calls[0]?.messages[1]?.content).toContain("Montreux");
+    expect(second.res.proposedFacts.map((f) => [f.id, f.value])).toEqual([
+      ["to_municipality", "Gland"],
+    ]);
+    expect(second.res.clarify).toBeUndefined();
+    const asked = second.res.next.map((q) => q.factId);
+    expect(asked).not.toContain("from_municipality");
+    expect(asked).not.toContain("to_municipality");
+  });
+
   it("leaves a commune in another canton out and says why (code's words)", async () => {
     const { res } = await run(
       { text: "Im moving to Versoix from montreux", facts: [] },
