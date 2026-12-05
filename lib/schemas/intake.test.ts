@@ -1,8 +1,7 @@
 // Co-authored-by: Claude Code <noreply@anthropic.com>
 import { describe, expect, it } from "vitest";
+import { FACT_LIST_MAX, FACT_TEXT_MAX } from "./fact";
 import {
-  FACT_LIST_MAX,
-  FACT_TEXT_MAX,
   INTAKE_TEXT_MAX,
   IntakeRequestSchema,
   IntakeResponseSchema,

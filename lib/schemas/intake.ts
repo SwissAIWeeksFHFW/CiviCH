@@ -4,7 +4,7 @@
 // understood (proposals only) and the questions still worth asking.
 import { z } from "zod";
 import { PackIdSchema } from "./common";
-import { FactSchema, type FactValue } from "./fact";
+import { BoundedFactSchema, FACTS_MAX, FactSchema } from "./fact";
 import { QuestionOptionSchema, QuestionSchema } from "./question";
 
 // Every size limit below applies to what the browser sends. This schema is
@@ -13,36 +13,10 @@ import { QuestionOptionSchema, QuestionSchema } from "./question";
 
 /** Longest user message accepted. */
 export const INTAKE_TEXT_MAX = 2000;
-/** Longest string fact value, alone or as an item of a list value. */
-export const FACT_TEXT_MAX = 500;
-/** Most items in a list fact value. */
-export const FACT_LIST_MAX = 50;
 /** Longest question text, "why" text, option value or option label. */
 export const QUESTION_TEXT_MAX = 500;
 /** Most options on a question. */
 export const QUESTION_OPTIONS_MAX = 50;
-
-function withinLimits(value: FactValue): boolean {
-  if (typeof value === "string") return value.length <= FACT_TEXT_MAX;
-  if (Array.isArray(value)) {
-    return (
-      value.length <= FACT_LIST_MAX &&
-      value.every((item) => item.length <= FACT_TEXT_MAX)
-    );
-  }
-  return true;
-}
-
-/** Most facts a request may carry (/api/intake, /api/plan). */
-export const FACTS_MAX = 100;
-
-/** A fact as the browser sends it, with its value capped. */
-export const BoundedFactSchema = FactSchema.refine(
-  (f) => withinLimits(f.value),
-  {
-    message: `fact values are at most ${FACT_TEXT_MAX} characters, lists at most ${FACT_LIST_MAX} items`,
-  },
-);
 
 const questionText = z.string().min(1).max(QUESTION_TEXT_MAX);
 
