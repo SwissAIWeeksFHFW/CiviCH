@@ -104,6 +104,16 @@ describe("factChips: what counts as answered (#125)", () => {
     );
 
     expect(chips.map((c) => c.label)).toEqual(["Morges → Lausanne"]);
+    // Editing or removing the route chip acts on both facts (#56).
+    expect(chips[0]?.factIds).toEqual(["from_municipality", "to_municipality"]);
+  });
+});
+
+describe("factChips: facts restored from the profile store (#56)", () => {
+  it("labels a choice fact from the catalogue when its question was not asked", () => {
+    expect(factChips([answered("permit", "C")]).map((c) => c.label)).toEqual([
+      "C permit",
+    ]);
   });
 });
 

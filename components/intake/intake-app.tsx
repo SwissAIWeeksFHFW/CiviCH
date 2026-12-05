@@ -33,6 +33,7 @@ import { HomeScreen, type IntakeStart } from "./home-screen";
 import { postIntake } from "./intake-api";
 import { initialIntakeState, intakeReducer, pendingAsk } from "./intake-flow";
 import { PromptInput } from "./prompt-input";
+import { useProfileFacts } from "./use-profile-facts";
 import { WhyPopover } from "./why-popover";
 
 /** A confirmed fact's value as text, or null. */
@@ -56,6 +57,13 @@ export function IntakeApp({ mock = false }: { mock?: boolean }) {
   const threadEnd = useRef<HTMLDivElement>(null);
   // After Start over, home takes focus (the header button is gone).
   const [startedOver, setStartedOver] = useState(false);
+  // Facts live in the browser's profile store (#56): a new conversation
+  // starts from them, and the chips show what the store holds.
+  const storedFacts = useProfileFacts(
+    state.facts,
+    state.phase !== "home",
+    (facts) => dispatch({ type: "factsChanged", facts }),
+  );
 
   // Keep the newest message in view; smooth only without reduced motion.
   useEffect(() => {
@@ -97,6 +105,7 @@ export function IntakeApp({ mock = false }: { mock?: boolean }) {
           onStart={(start) =>
             dispatch({
               type: "startLive",
+              facts: storedFacts,
               text: firstMessage(start),
               ...(start.kind === "procedure" && {
                 packId: start.procedure.packId,
@@ -205,7 +214,12 @@ export function IntakeApp({ mock = false }: { mock?: boolean }) {
             >
               {state.phase === "thinking" ? messages.chat.thinking : null}
             </p>
-            <FactsCard chips={factChips(state.facts, state.seen)} />
+            <FactsCard
+              chips={factChips(storedFacts, state.seen)}
+              questions={state.seen}
+              onEdit={(fact) => dispatch({ type: "editFact", fact })}
+              onRemove={(ids) => dispatch({ type: "removeFacts", ids })}
+            />
             <div ref={threadEnd} />
           </div>
           <div className="px-6 md:px-12">

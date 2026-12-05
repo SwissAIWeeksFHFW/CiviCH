@@ -9,8 +9,10 @@ import { locale, messages } from "@/lib/i18n/messages";
 import { formatDate, parseIsoDate } from "./answer-value";
 
 export type FactChip = {
-  /** Fact ids this chip shows (the route chip combines two). */
+  /** Unique key; the route chip combines two fact ids. */
   key: string;
+  /** Fact ids this chip shows, for editing and removing (#56). */
+  factIds: string[];
   label: string;
   fromDocument: boolean;
 };
@@ -19,6 +21,16 @@ const ROUTE_KEY = "from_municipality+to_municipality";
 
 const booleanLabels: Record<string, { yes: string; no: string }> =
   messages.facts.boolean;
+
+/**
+ * The catalogue's English wording by fact id. A fact restored from the
+ * profile store (#56) was never asked in this conversation, so its question
+ * (and option labels) may not be in `questions`.
+ */
+const wordings: Record<
+  string,
+  { text: string; options?: Record<string, string> } | undefined
+> = messages.questions;
 
 function regionName(code: string): string {
   if (!/^[A-Z]{2}$/.test(code)) return code;
@@ -32,7 +44,10 @@ function chipLabel(fact: Fact, questions: readonly Question[]): string | null {
     const labels = booleanLabels[id];
     if (labels) return value ? labels.yes : labels.no;
     return format(messages.facts.booleanFallback, {
-      fact: questions.find((q) => q.factId === id)?.text ?? id,
+      fact:
+        questions.find((q) => q.factId === id)?.text ??
+        wordings[id]?.text ??
+        id,
       answer: value ? messages.answers.yes : messages.answers.no,
     });
   }
@@ -42,6 +57,8 @@ function chipLabel(fact: Fact, questions: readonly Question[]): string | null {
     .find((q) => q.factId === id)
     ?.options?.find((o) => o.value === value);
   if (option) return option.label;
+  const catalogued = wordings[id]?.options?.[value];
+  if (catalogued) return catalogued;
   if (parseIsoDate(value)) return formatDate(value);
   if (id === "nationality") return regionName(value);
   return value;
@@ -73,6 +90,7 @@ export function factChips(
       if (chips.some((c) => c.key === ROUTE_KEY)) continue;
       chips.push({
         key: ROUTE_KEY,
+        factIds: [from.id, to.id],
         label: format(messages.facts.route, {
           from: String(from.value),
           to: String(to.value),
@@ -85,6 +103,7 @@ export function factChips(
     if (label) {
       chips.push({
         key: fact.id,
+        factIds: [fact.id],
         label,
         fromDocument: fact.source === "document",
       });
