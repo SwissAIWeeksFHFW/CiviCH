@@ -5,7 +5,7 @@
 // valid FactValue (see answer-value.ts).
 "use client";
 
-import { useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { messages } from "@/lib/i18n/messages";
 import type { Question } from "@/lib/schemas";
 import {
@@ -19,6 +19,27 @@ import {
 
 const t = messages.answers;
 
+/**
+ * Moves focus to the first control of a widget when it appears.
+ *
+ * Each answer unmounts the widget that was focused, which dropped focus to
+ * <body>: a keyboard user then had to tab through the whole thread again to
+ * reach the next question (#126). The widget only ever appears in response to
+ * something the user just did, so taking focus is expected rather than a
+ * surprise.
+ */
+function useFocusFirstControl<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  useEffect(() => {
+    ref.current
+      ?.querySelector<HTMLElement>(
+        "button:not([disabled]), input:not([disabled])",
+      )
+      ?.focus();
+  }, []);
+  return ref;
+}
+
 const pill =
   "rounded-full border-[1.5px] border-foreground bg-card px-7 py-3.5 text-chat font-semibold transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-card";
 
@@ -29,8 +50,14 @@ export function AnswerPills({
   label: string;
   options: { key: string; label: string; onSelect: () => void }[];
 }) {
+  const ref = useFocusFirstControl<HTMLDivElement>();
   return (
-    <div role="group" aria-label={label} className="flex flex-wrap gap-3">
+    <div
+      ref={ref}
+      role="group"
+      aria-label={label}
+      className="flex flex-wrap gap-3"
+    >
       {options.map((o) => (
         <button key={o.key} type="button" className={pill} onClick={o.onSelect}>
           {o.label}
@@ -54,10 +81,12 @@ function PillForm({
   onAnswer: (answer: Answer) => void;
 }) {
   const id = useId();
+  const ref = useFocusFirstControl<HTMLFormElement>();
   const [raw, setRaw] = useState("");
   const [invalid, setInvalid] = useState(false);
   return (
     <form
+      ref={ref}
       className="flex flex-wrap items-start gap-3"
       onSubmit={(e) => {
         e.preventDefault();
