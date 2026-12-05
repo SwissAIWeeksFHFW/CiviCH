@@ -540,7 +540,16 @@ export function intakeReducer(
     }
 
     case "say": {
-      if (state.phase === "home" || state.phase === "thinking") return state;
+      // The composer is disabled in "done" (intake-app.tsx), so the "done"
+      // check only guards a programmatic dispatch; either way the thread
+      // never takes a message it has no answer for (#134).
+      if (
+        state.phase === "home" ||
+        state.phase === "thinking" ||
+        state.phase === "done"
+      ) {
+        return state;
+      }
       const said = push(state, { role: "user", text: action.text });
 
       if (
@@ -565,6 +574,20 @@ export function intakeReducer(
         });
       }
 
+      if (state.phase === "correcting" && state.script === null) {
+        // Live mode re-classifies above. In the demo, a correction with no
+        // script to restate has no exit, so say so and end the flow rather
+        // than swallow the message (#134).
+        return {
+          ...state,
+          phase: "done",
+          entries: push(
+            state,
+            { role: "user", text: action.text },
+            { role: "assistant", text: t.noScript },
+          ),
+        };
+      }
       if (state.phase === "correcting" && state.script) {
         // The demo can't re-extract facts from text; restate and ask again.
         return {

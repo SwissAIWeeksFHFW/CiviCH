@@ -1,7 +1,13 @@
 // Co-authored-by: Claude Code <noreply@anthropic.com>
 import { describe, expect, it } from "vitest";
+import { messages } from "@/lib/i18n/messages";
 import { ConfirmedFactSchema, type Fact, type Question } from "@/lib/schemas";
-import { booleanAnswer, choiceAnswer, textAnswer } from "./answer-value";
+import {
+  booleanAnswer,
+  choiceAnswer,
+  dateAnswer,
+  textAnswer,
+} from "./answer-value";
 import { demoScript, questions } from "./demo-script";
 import {
   initialIntakeState,
@@ -151,5 +157,86 @@ describe("nextQuestion: what counts as answered (#125)", () => {
     const facts = [fact("has_dog", true), fact("has_dog", null)];
 
     expect(nextQuestion([question], facts)).toBe(question);
+  });
+});
+
+describe("intakeReducer: free text with nothing left to ask (#134)", () => {
+  /** Answers every question of the demo script, ending in phase "done". */
+  function finish(): IntakeState {
+    let s = run(start, { type: "confirm" });
+    for (let i = 0; i < questions.length + 1; i++) {
+      const open = pendingAsk(s);
+      if (open?.role !== "assistant" || open.ask?.kind !== "question") break;
+      const question = open.ask.question;
+      const answer =
+        question.type === "boolean"
+          ? booleanAnswer(true)
+          : question.type === "choice"
+            ? choiceAnswer(question, question.options?.[0]?.value ?? "")
+            : question.type === "date"
+              ? dateAnswer("2027-03-01")
+              : textAnswer("Lausanne");
+      if (!answer) throw new Error(`no answer for ${question.factId}`);
+      s = intakeReducer(s, {
+        type: "answer",
+        factId: question.factId,
+        answer,
+      });
+    }
+    return s;
+  }
+
+  it("reaches the done phase with a closing message", () => {
+    const s = finish();
+    expect(s.phase).toBe("done");
+    expect(s.entries.at(-1)).toMatchObject({ text: messages.chat.done });
+  });
+
+  // The composer is disabled in "done", so this can only come from a
+  // programmatic dispatch; before the fix it pushed a user bubble and no
+  // reply at all, and the thread went silent with no way forward.
+  it("ignores free text instead of answering with silence", () => {
+    const s = finish();
+    const after = intakeReducer(s, { type: "say", text: "and my bike?" });
+
+    expect(after).toBe(s);
+  });
+
+  it("never leaves a user message as the last entry", () => {
+    const after = intakeReducer(finish(), { type: "say", text: "hello?" });
+
+    expect(after.entries.at(-1)?.role).toBe("assistant");
+  });
+});
+
+describe("intakeReducer: correcting with no script (#134)", () => {
+  /** Phase "correcting" with script null, as a failed /api/intake would give. */
+  const stuck: IntakeState = {
+    ...initialIntakeState,
+    phase: "correcting",
+    script: null,
+  };
+
+  it("replies and ends the flow instead of looping in silence", () => {
+    const s = intakeReducer(stuck, { type: "say", text: "it's 2 March" });
+
+    expect(s.phase).toBe("done");
+    expect(s.entries.map((e) => e.role)).toEqual(["user", "assistant"]);
+    expect(s.entries.at(-1)).toMatchObject({ text: messages.chat.noScript });
+  });
+
+  it("cannot be asked again once it has ended", () => {
+    const ended = intakeReducer(stuck, { type: "say", text: "it's 2 March" });
+
+    expect(intakeReducer(ended, { type: "say", text: "hello?" })).toBe(ended);
+  });
+
+  it("still restates when a script is there", () => {
+    const s = intakeReducer(
+      { ...stuck, script: demoScript },
+      { type: "say", text: "it's 2 March" },
+    );
+
+    expect(s.phase).toBe("confirm");
   });
 });

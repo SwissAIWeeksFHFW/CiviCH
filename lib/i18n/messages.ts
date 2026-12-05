@@ -82,6 +82,10 @@ export const messages = {
     useDemo: "Try the demo",
     demoStarted:
       "This is the demo: I'll answer as if you were Giulia, who is moving from Morges to Lausanne.",
+    doneDisabled:
+      "Nothing left to ask. Use \u201cStart over\u201d to begin again.",
+    noScript:
+      "Sorry, I lost track of your situation. Use \u201cStart over\u201d to begin again.",
   },
   answers: {
     yes: "Yes",
