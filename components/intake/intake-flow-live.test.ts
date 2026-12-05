@@ -153,6 +153,69 @@ describe("intakeReducer, live mode", () => {
     });
   });
 
+  it("shows Apertus's reply when a typed answer can't be used", () => {
+    let s = run(
+      classified,
+      { type: "confirm" },
+      { type: "say", text: "Fribourg" },
+    );
+    s = reply(s, {
+      clarify: "Fribourg is in the canton of Fribourg, not Vaud.",
+      proposedFacts: [],
+      next: [children],
+      done: false,
+    });
+    expect(s.phase).toBe("asking");
+    // The reply itself carries the answer widget: no repeated question.
+    expect(pendingAsk(s)).toMatchObject({
+      text: "Fribourg is in the canton of Fribourg, not Vaud.",
+      ask: { kind: "question", question: childrenEn },
+    });
+  });
+
+  it("confirms every fact read from one typed answer together", () => {
+    let s = run(
+      classified,
+      { type: "confirm" },
+      { type: "say", text: "yes, and a car" },
+    );
+    s = reply(s, {
+      proposedFacts: [
+        { id: "has_car", value: true, source: "user", confirmed: false },
+        { id: "has_children", value: true, source: "user", confirmed: false },
+      ],
+      next: [],
+      done: true,
+    });
+    expect(s.phase).toBe("understood");
+    expect(s.entries.at(-1)?.text).toBe(
+      "I understood: Children, Car. Is that right?",
+    );
+    s = run(s, { type: "confirm" });
+    expect(
+      s.facts.filter((f) => f.id === "has_car" || f.id === "has_children"),
+    ).toHaveLength(2);
+  });
+
+  it("shows a note on left-out communes before the restatement", () => {
+    const s = reply(started, {
+      procedure: {
+        packId: "vd-moving",
+        confidence: 0.9,
+        restatement: "You're moving from Morges. Is that right?",
+      },
+      clarify: "Fribourg is not in Vaud.",
+      proposedFacts: [],
+      next: [],
+      done: false,
+    });
+    expect(s.entries.slice(-2).map((e) => e.text)).toEqual([
+      "Fribourg is not in Vaud.",
+      "You're moving from Morges. Is that right?",
+    ]);
+    expect(pendingAsk(s)).toMatchObject({ ask: { kind: "restatement" } });
+  });
+
   it("re-classifies a correction with everything the user said", () => {
     const s = run(
       classified,

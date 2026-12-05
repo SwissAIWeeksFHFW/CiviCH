@@ -119,6 +119,128 @@ describe("intakeReducer", () => {
   });
 });
 
+/** Answers every open demo question (No, B permit, Italy) until done. */
+function answerAll(s: IntakeState): IntakeState {
+  for (let open = pendingAsk(s); open; open = pendingAsk(s)) {
+    if (open.role !== "assistant" || open.ask?.kind !== "question") break;
+    const q = open.ask.question;
+    const answer =
+      q.type === "boolean"
+        ? booleanAnswer(false)
+        : q.type === "choice"
+          ? choiceAnswer(q, "B")
+          : textAnswer("IT");
+    if (!answer) throw new Error(`no answer for ${q.factId}`);
+    s = intakeReducer(s, { type: "answer", factId: q.factId, answer });
+  }
+  return s;
+}
+
+describe("facts from the profile store (#56)", () => {
+  const stored = [
+    { ...fact("has_children", false), confirmed: true as const },
+    { ...fact("permit", "B"), confirmed: true as const },
+  ];
+
+  it("a new conversation starts from the stored facts and skips their questions", () => {
+    const s = run({ ...start, facts: stored }, { type: "confirm" });
+    expect(s.facts.map((f) => f.id)).toEqual(
+      expect.arrayContaining(["has_children", "permit"]),
+    );
+    expect(pendingAsk(s)).toMatchObject({
+      ask: { question: { factId: "nationality" } },
+    });
+  });
+
+  it("live mode sends the stored facts with its first request", () => {
+    const s = run({
+      type: "startLive",
+      text: "I'm moving",
+      packId: "vd-moving",
+      facts: stored,
+    });
+    expect(s.request?.body.facts).toEqual(stored);
+  });
+
+  it("switching to the demo keeps the confirmed facts", () => {
+    let s = run({
+      type: "startLive",
+      text: "I'm moving",
+      packId: "vd-moving",
+      facts: stored,
+    });
+    const id = s.request?.id ?? 0;
+    s = intakeReducer(s, { type: "failed", id, code: "apertus_unavailable" });
+    s = intakeReducer(s, { type: "useDemo", script: demoScript });
+    expect(s.facts).toEqual(stored);
+  });
+
+  it("editing a fact during the questions only updates the facts", () => {
+    const s = run(start, { type: "confirm" });
+    const edited = { ...fact("has_dog", false), confirmed: true as const };
+    const after = intakeReducer(s, { type: "editFact", fact: edited });
+    expect(after.facts.find((f) => f.id === "has_dog")).toEqual(edited);
+    expect(after.entries).toEqual(s.entries);
+    expect(after.phase).toBe(s.phase);
+  });
+
+  it("removing a fact once done asks its question again (the plan waits)", () => {
+    const done = answerAll(run(start, { type: "confirm" }));
+    expect(done.phase).toBe("done");
+    const s = intakeReducer(done, { type: "removeFacts", ids: ["permit"] });
+    expect(s.facts.some((f) => f.id === "permit")).toBe(false);
+    expect(s.phase).toBe("asking");
+    expect(pendingAsk(s)).toMatchObject({
+      ask: { question: { factId: "permit" } },
+    });
+    expect(s.entries.at(-2)).toMatchObject({
+      role: "assistant",
+      text: "Got it, I've updated what I know about you.",
+    });
+  });
+
+  it("editing a fact once done in live mode asks the engine again", () => {
+    const live: IntakeState = {
+      ...answerAll(run(start, { type: "confirm" })),
+      mode: "live",
+      packId: "vd-moving",
+    };
+    const edited = { ...fact("has_car", false), confirmed: true as const };
+    const s = intakeReducer(live, { type: "editFact", fact: edited });
+    expect(s.phase).toBe("thinking");
+    expect(s.request).toMatchObject({
+      kind: "next",
+      body: { packId: "vd-moving" },
+    });
+    expect(s.request?.body.facts).toContainEqual(edited);
+  });
+
+  it("removing the route chip removes both facts", () => {
+    const s = intakeReducer(run(start, { type: "confirm" }), {
+      type: "removeFacts",
+      ids: ["from_municipality", "to_municipality"],
+    });
+    expect(s.facts.map((f) => f.id)).not.toContain("from_municipality");
+    expect(s.facts.map((f) => f.id)).not.toContain("to_municipality");
+  });
+
+  it("adopts facts changed in another tab, and ignores an unchanged list", () => {
+    const s = run(start, { type: "confirm" });
+    expect(intakeReducer(s, { type: "factsChanged", facts: s.facts })).toBe(s);
+    const after = intakeReducer(s, { type: "factsChanged", facts: stored });
+    expect(after.facts).toEqual(stored);
+  });
+
+  it("ignores fact changes on the home screen", () => {
+    expect(
+      intakeReducer(initialIntakeState, {
+        type: "factsChanged",
+        facts: stored,
+      }),
+    ).toBe(initialIntakeState);
+  });
+});
+
 describe("nextQuestion: what counts as answered (#125)", () => {
   const question: Question = {
     factId: "has_dog",

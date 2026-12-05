@@ -19,8 +19,9 @@ A web app for the Swiss AI Weeks hackathon (FHFW, 23 h, team of 4). A resident d
 
 Apertus proposes facts and writes card text; the user confirms facts; a pure rules engine decides which steps apply and lays out the board; code verifies every quote against its source snapshot. Stage-by-stage detail is in [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
-**Two tiers, always labelled:**
+**Tiers, always labelled:**
 - **✓ Rule-checked**: procedure has a pack; structure comes from pack rules + confirmed facts.
+- **✎ Generated from {commune}'s official pages · quotes verified**: commune-specific steps Apertus writes from the commune's official pages, fetched live for this plan (`lib/sources/`). They sit next to the rule-checked steps and never replace them; every claim carries a verbatim quote that code verifies. If the site can't be read, the board says so ("⚠ Couldn't read {commune}'s website, ask its population office").
 - **✎ AI-drafted · not rule-checked**: no pack; Apertus drafts via `draft_plan` in the same card format, each card says "Confirm with: {office}". Steps the engine can't decide are **⚠ Unverified** ("ask {office}").
 
 **Non-negotiables.** Each one is a design invariant; a change that weakens one is a bug, whatever the reason.
@@ -28,7 +29,7 @@ Apertus proposes facts and writes card text; the user confirms facts; a pure rul
 2. **No PII in logs**, anywhere (server, client console, telemetry, mock recordings, error messages). Log IDs, hashes, counts, durations.
 3. **The user confirms every extracted fact.** Model output becomes a fact only after an explicit user tick/edit. Facts carry `source: "user" | "document"` and `confirmed: true`.
 4. **Quotes must match the source snapshot verbatim** (character-exact after the agreed normalisation). Failing quotes are dropped and the card is flagged; never "fixed up".
-5. **Apertus cannot add, remove or reorder steps.** It only writes text for steps the engine already produced. Plan structure comes from code.
+5. **Apertus cannot add, remove or reorder the rules engine's steps.** It writes their text, and it may add commune-specific steps only from official pages fetched for this plan, each claim backed by a verbatim quote that code verifies (non-negotiable 4); a claim without one is dropped. The rule-checked structure comes from code.
 6. **Trust claims come from config or the run record, never hard-coded.** Provider, location, retention, "🇨🇭 processed in Switzerland", model ID: read from config. The 🇨🇭 badge stays off until the provider's location and retention are verified (`docs/apertus-endpoint.md`).
 7. **Ask only what's needed, and say why.** Every question comes from a pack `fact` with a `why`; the engine asks only facts that can still change the plan.
 8. **Say "I don't know"** (⚠ Unverified / AI-drafted) instead of guessing.
@@ -41,7 +42,7 @@ The app is **not scaffolded yet**; this is the intended layout. Each track owns 
 |---|---|---|
 | **A · Intake & trust UI** (left panel) | `app/(main)/`, `components/intake/`, `components/trust/`, `lib/profile-store.ts` | Calls `/api/intake`, `/api/extract`; renders D's `Question`; hands confirmed `Profile` to B |
 | **B · Plan board UI** (right panel) | `components/plan/`, `components/audit/` | Renders `PlanResult` + `CardText` from the `/api/plan` event stream; shows `RunManifest` |
-| **C · AI pipeline & reproducibility** | `lib/apertus/` (client, tools, prompts, recorder), `app/api/`, `lib/run-record/`, `cli/`, `scripts/` | Wraps Apertus, calls D's engine, emits stream events, run record, replay |
+| **C · AI pipeline & reproducibility** | `lib/apertus/` (client, tools, prompts, recorder), `lib/sources/` (live commune pages), `app/api/`, `lib/run-record/`, `cli/`, `scripts/` | Wraps Apertus, calls D's engine, emits stream events, run record, replay |
 | **D · Knowledge, rules & evaluation** | `packs/`, `lib/engine/`, `eval/`, `fixtures/` | Packs, engine (`nextQuestions`, `evaluate`, `layout`), `fixtures/giulia-plan.json` that UIs build against |
 | **Shared** | `lib/schemas/` (Zod), `docs/`, root config | See rule below |
 
@@ -281,6 +282,6 @@ Each guardrail comes with what to do instead:
 - **Schemas:** change data shapes only through a dedicated `lib/schemas/` PR (section 2); parse with the existing schema rather than casting or widening types.
 - **Ownership:** stay inside the folders your issue's track owns; for anything else, open an issue or ask the owner.
 - **Dependencies:** use what's in `package.json`; propose a new package in the PR with the reason, size and maintenance status.
-- **Knowledge:** every source, quote, fee, deadline, office and rule comes from a fetched, snapshotted official page. When you can't find one, mark it unverified and ask; inventing or paraphrasing-as-quote is the one failure that breaks the product's promise.
+- **Knowledge:** every source, quote, fee, deadline, office and rule comes from a fetched, snapshotted official page: a pack snapshot, or a commune page fetched live by `lib/sources/` (URL, time and sha256 recorded in the run record). When you can't find one, mark it unverified and ask; inventing or paraphrasing-as-quote is the one failure that breaks the product's promise.
 - **History:** rebase your own branch; leave `main` history untouched and merges to humans after review.
 - **Scope:** do the issue's task; note unrelated problems as new issues instead of fixing them in the same PR.

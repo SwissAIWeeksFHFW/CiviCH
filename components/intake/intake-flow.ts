@@ -103,10 +103,18 @@ export type IntakeState = {
 };
 
 export type IntakeAction =
-  | { type: "start"; text: string; script: IntakeScript }
+  | {
+      type: "start";
+      text: string;
+      script: IntakeScript;
+      /** Facts the profile store already holds (#56): not asked again. */
+      facts?: ConfirmedFact[];
+    }
   | {
       type: "startLive";
       text: string;
+      /** Facts the profile store already holds (#56): not asked again. */
+      facts?: ConfirmedFact[];
       /** Picked on the home screen: skip classifying. null = no pack. */
       packId?: string | null;
       fallback?: IntakeScript | null;
@@ -119,6 +127,12 @@ export type IntakeAction =
   | { type: "reject" }
   | { type: "say"; text: string }
   | { type: "answer"; factId: string; answer: Answer }
+  /** The user changed a fact on its chip ("What I know about you", #56). */
+  | { type: "editFact"; fact: ConfirmedFact }
+  /** The user removed a chip's facts (the route chip holds two). */
+  | { type: "removeFacts"; ids: string[] }
+  /** Another tab changed the stored profile: adopt its facts. */
+  | { type: "factsChanged"; facts: ConfirmedFact[] }
   | { type: "reset" };
 
 export const initialIntakeState: IntakeState = {
@@ -240,6 +254,41 @@ function withFact(facts: ConfirmedFact[], fact: ConfirmedFact) {
   return [...facts.filter((f) => f.id !== fact.id), fact];
 }
 
+const sameFacts = (a: readonly Fact[], b: readonly Fact[]) =>
+  JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * The user's facts changed outside the question flow (#56). Once all
+ * questions were answered, what to ask (and so the plan) depends on the new
+ * facts: live mode asks the engine again, the demo re-checks its script. A
+ * removed fact is then asked again, and the plan waits until it is. During
+ * the questions the next answer already sends the new facts.
+ */
+function withChangedFacts(
+  state: IntakeState,
+  facts: ConfirmedFact[],
+): IntakeState {
+  if (sameFacts(state.facts, facts)) return state;
+  const updated = { ...state, facts };
+  if (state.phase !== "done") return updated;
+  if (state.mode === "live") {
+    // No pack (AI-drafted tier, not built yet): nothing to ask again.
+    if (state.packId === undefined) return updated;
+    return withRequest(
+      {
+        ...updated,
+        entries: push(state, { role: "assistant", text: t.factsUpdated }),
+      },
+      "next",
+      { text: t.factsUpdated, packId: state.packId, facts },
+    );
+  }
+  return askNextOrFinish(updated, facts, {
+    role: "assistant",
+    text: t.factsUpdated,
+  });
+}
+
 function onResponse(
   state: IntakeState,
   kind: IntakeRequestKind,
@@ -273,33 +322,60 @@ function onResponse(
         phase: "confirm",
         packId: r.procedure.packId,
         proposed: r.proposedFacts,
-        entries: push(state, {
-          role: "assistant",
-          text: r.procedure.restatement,
-          ask: { kind: "restatement" },
-        }),
+        entries: push(
+          state,
+          // Apertus's note on what it left out, e.g. a commune in another
+          // canton, comes before the restatement the user confirms.
+          ...(r.clarify
+            ? [{ role: "assistant" as const, text: r.clarify }]
+            : []),
+          {
+            role: "assistant",
+            text: r.procedure.restatement,
+            ask: { kind: "restatement" },
+          },
+        ),
       };
 
     case "read": {
       const proposal = r.proposedFacts.find((f) => f.id === answering?.factId);
       if (!proposal || !answering) {
+        // Apertus's own reply to what the user said. It already asks again,
+        // so the answer widget goes right under it.
         return {
           ...base,
           questions: state.questions,
           phase: "asking",
-          entries: push(state, ...reask(t.couldNotRead, answering)),
+          entries: push(
+            state,
+            ...(r.clarify && answering
+              ? [
+                  {
+                    role: "assistant" as const,
+                    text: r.clarify,
+                    ask: { kind: "question" as const, question: answering },
+                  },
+                ]
+              : reask(t.couldNotRead, answering)),
+          ),
         };
       }
+      // The asked fact first, then anything else stated in the same answer.
+      const proposals = [
+        proposal,
+        ...r.proposedFacts.filter((f) => f !== proposal),
+      ];
+      const chips = factChips(
+        proposals.map((f) => ({ ...f, confirmed: true })),
+        remember(state.seen, [answering]),
+      );
       const label =
-        factChips(
-          [{ ...proposal, confirmed: true }],
-          remember(state.seen, [answering]),
-        )[0]?.label ?? String(proposal.value);
+        chips.map((c) => c.label).join(", ") || String(proposal.value);
       return {
         ...base,
         questions: state.questions,
         phase: "understood",
-        proposed: [proposal],
+        proposed: proposals,
         entries: push(state, {
           role: "assistant",
           text: format(t.understood, { answer: label }),
@@ -342,6 +418,8 @@ function startDemo(state: IntakeState, script: IntakeScript): IntakeState {
     type: "start",
     text: state.entries[0]?.role === "user" ? state.entries[0].text : "",
     script,
+    // Keep what the user already confirmed (and the profile store holds).
+    facts: state.facts,
   });
   return {
     ...demo,
@@ -376,6 +454,21 @@ export function intakeReducer(
     case "reset":
       return initialIntakeState;
 
+    case "editFact":
+      if (state.phase === "home") return state;
+      return withChangedFacts(state, withFact(state.facts, action.fact));
+
+    case "removeFacts":
+      if (state.phase === "home") return state;
+      return withChangedFacts(
+        state,
+        state.facts.filter((f) => !action.ids.includes(f.id)),
+      );
+
+    case "factsChanged":
+      if (state.phase === "home") return state;
+      return withChangedFacts(state, action.facts);
+
     case "start":
       if (state.phase !== "home") return state;
       return {
@@ -386,6 +479,7 @@ export function intakeReducer(
         questions: action.script.questions,
         seen: action.script.questions,
         context: action.text,
+        facts: action.facts ?? [],
         proposed: action.script.proposed.map((f) => ({
           ...f,
           confirmed: false,
@@ -408,6 +502,7 @@ export function intakeReducer(
         mode: "live",
         fallback: action.fallback ?? null,
         context: clip(action.text),
+        facts: action.facts ?? [],
         entries: [{ id: 0, role: "user", text: action.text }],
       };
       if (action.packId === null) return noPack(started);
@@ -416,12 +511,12 @@ export function intakeReducer(
         return withRequest({ ...started, packId: action.packId }, "begin", {
           text: clip(action.text),
           packId: action.packId,
-          facts: [],
+          facts: started.facts,
         });
       }
       return withRequest(started, "classify", {
         text: clip(action.text),
-        facts: [],
+        facts: started.facts,
       });
     }
 
@@ -481,10 +576,10 @@ export function intakeReducer(
     case "confirm": {
       if (state.phase === "understood") {
         // Non-negotiable 3: a typed answer becomes a fact only on this Yes.
-        const [proposal] = state.proposed;
-        if (!proposal) return state;
-        const fact: ConfirmedFact = { ...proposal, confirmed: true };
-        const facts = withFact(state.facts, fact);
+        if (state.proposed.length === 0) return state;
+        const facts = state.proposed
+          .map((f): ConfirmedFact => ({ ...f, confirmed: true }))
+          .reduce(withFact, state.facts);
         return withRequest(
           {
             ...state,

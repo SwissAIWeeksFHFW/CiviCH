@@ -15,8 +15,10 @@ import { rankLinks } from "./rank-links";
 import { ALLOW_ALL, parseRobots, type Robots } from "./robots";
 import { isAllowedUrl, type FetchedPage } from "./safe-fetch";
 
-/** Content pages per commune (plus the home page: 6 fetches at most). */
+/** Content pages per commune. */
 export const MAX_PAGES = 5;
+/** Page fetches per commune, home pages included, robots.txt aside. */
+export const MAX_FETCHES = 6;
 /** Pages read from the home page's links before going one level deeper. */
 const FIRST_LEVEL = 3;
 /** A page with fewer words has nothing to quote (e.g. built by JavaScript). */
@@ -77,8 +79,15 @@ export async function fetchCommuneSources(
 ): Promise<CommuneSources> {
   const candidates = siteCandidates(commune);
   let blockedByRobots = false;
+  let fetches = 0;
+  const left = () => MAX_FETCHES - fetches;
+  const fetchPage: FetchPage = (url, allowHost) => {
+    fetches++;
+    return deps.fetchPage(url, allowHost);
+  };
 
   for (const home of candidates) {
+    if (left() <= 0) break;
     const domain = siteDomain(home.hostname);
     const allowHost = (host: string) => onSite(host, domain);
     const robots = await readRobots(home, deps.fetchPage, allowHost);
@@ -88,7 +97,7 @@ export async function fetchCommuneSources(
     }
     let homePage: FetchedPage;
     try {
-      homePage = await deps.fetchPage(home, allowHost);
+      homePage = await fetchPage(home, allowHost);
     } catch {
       continue;
     }
@@ -114,7 +123,7 @@ export async function fetchCommuneSources(
         links.map(async (link) => {
           seen.add(link.url.href);
           try {
-            const page = await deps.fetchPage(link.url, allowHost);
+            const page = await fetchPage(link.url, allowHost);
             if (!isHtml(page) || readUrls.has(page.finalUrl)) return null;
             readUrls.add(page.finalUrl);
             const text = htmlToText(page.body);
@@ -131,7 +140,10 @@ export async function fetchCommuneSources(
 
     const home$ = new URL(homePage.finalUrl);
     await read(
-      usable(extractLinks(homePage.body, home$)).slice(0, FIRST_LEVEL),
+      usable(extractLinks(homePage.body, home$)).slice(
+        0,
+        Math.min(FIRST_LEVEL, left()),
+      ),
     );
     if (pages.length < MAX_PAGES) {
       const deeper = usable(
@@ -139,7 +151,7 @@ export async function fetchCommuneSources(
           extractLinks(page.body, new URL(page.finalUrl)),
         ),
       );
-      await read(deeper.slice(0, MAX_PAGES - pages.length));
+      await read(deeper.slice(0, Math.min(MAX_PAGES - pages.length, left())));
     }
 
     if (pages.length === 0) return { ok: false, commune, reason: "unreadable" };

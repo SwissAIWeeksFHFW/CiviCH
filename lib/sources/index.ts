@@ -10,25 +10,23 @@ import {
   type CommuneSources,
   type FetchPage,
 } from "./commune-sources";
+import { createPageCache } from "./page-cache";
 import { recordingFetchPage, replayFetchPage } from "./recording";
-import { httpsTransport, safeFetch, type FetchedPage } from "./safe-fetch";
+import { httpsTransport, safeFetch } from "./safe-fetch";
 
 export type { CommuneSources, PageSnapshot } from "./commune-sources";
 
 /** Pages are public and change rarely; keep them for an hour per URL. */
-const CACHE_TTL_MS = 60 * 60 * 1000;
-const cache = new Map<string, { at: number; page: Promise<FetchedPage> }>();
+const cache = createPageCache({
+  ttlMs: 60 * 60 * 1000,
+  maxEntries: 100,
+  maxChars: 20_000_000,
+});
 
 function liveFetchPage(): FetchPage {
   const transport = httpsTransport();
-  return (url, allowHost) => {
-    const hit = cache.get(url.href);
-    if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.page;
-    const page = safeFetch(url, { transport, allowHost });
-    cache.set(url.href, { at: Date.now(), page });
-    page.catch(() => cache.delete(url.href));
-    return page;
-  };
+  return (url, allowHost) =>
+    cache.get(url.href, () => safeFetch(url, { transport, allowHost }));
 }
 
 function fetchPageForEnv(): FetchPage {

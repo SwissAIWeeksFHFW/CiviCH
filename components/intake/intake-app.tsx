@@ -31,8 +31,14 @@ import { factChips } from "./fact-chips";
 import { FactsCard } from "./facts-card";
 import { HomeScreen, type IntakeStart } from "./home-screen";
 import { postIntake } from "./intake-api";
-import { initialIntakeState, intakeReducer, pendingAsk } from "./intake-flow";
+import {
+  initialIntakeState,
+  intakeReducer,
+  pendingAsk,
+  type IntakeAction,
+} from "./intake-flow";
 import { PromptInput } from "./prompt-input";
+import { useProfileFacts } from "./use-profile-facts";
 import { WhyPopover } from "./why-popover";
 
 /** A confirmed fact's value as text, or null. */
@@ -56,6 +62,35 @@ export function IntakeApp({ mock = false }: { mock?: boolean }) {
   const threadEnd = useRef<HTMLDivElement>(null);
   // After Start over, home takes focus (the header button is gone).
   const [startedOver, setStartedOver] = useState(false);
+  // Facts live in the browser's profile store (#56): a new conversation
+  // starts from them, and the chips show what the store holds.
+  const profile = useProfileFacts(
+    state.facts,
+    state.phase !== "home",
+    (facts) => dispatch({ type: "factsChanged", facts }),
+  );
+  const storedFacts = profile.facts;
+
+  const startAction = (
+    start: IntakeStart,
+    facts: ConfirmedFact[],
+  ): IntakeAction => ({
+    type: "startLive",
+    facts,
+    text: firstMessage(start),
+    ...(start.kind === "procedure" && { packId: start.procedure.packId }),
+    fallback: mock ? demoScript : null,
+  });
+  // A start picked before the stored facts have loaded waits for them, so
+  // no conversation begins without what the user already told us.
+  const pendingStart = useRef<IntakeStart | null>(null);
+  const { ready } = profile;
+  useEffect(() => {
+    const start = pendingStart.current;
+    if (!ready || !start) return;
+    pendingStart.current = null;
+    dispatch(startAction(start, storedFacts));
+  });
 
   // Keep the newest message in view; smooth only without reduced motion.
   useEffect(() => {
@@ -94,16 +129,10 @@ export function IntakeApp({ mock = false }: { mock?: boolean }) {
         <SiteHeader />
         <HomeScreen
           focusTitle={startedOver}
-          onStart={(start) =>
-            dispatch({
-              type: "startLive",
-              text: firstMessage(start),
-              ...(start.kind === "procedure" && {
-                packId: start.procedure.packId,
-              }),
-              fallback: mock ? demoScript : null,
-            })
-          }
+          onStart={(start) => {
+            if (ready) dispatch(startAction(start, storedFacts));
+            else pendingStart.current = start;
+          }}
         />
         <SiteFooter />
       </>
@@ -205,7 +234,12 @@ export function IntakeApp({ mock = false }: { mock?: boolean }) {
             >
               {state.phase === "thinking" ? messages.chat.thinking : null}
             </p>
-            <FactsCard chips={factChips(state.facts, state.seen)} />
+            <FactsCard
+              chips={factChips(storedFacts, state.seen)}
+              questions={state.seen}
+              onEdit={(fact) => dispatch({ type: "editFact", fact })}
+              onRemove={(ids) => dispatch({ type: "removeFacts", ids })}
+            />
             <div ref={threadEnd} />
           </div>
           <div className="px-6 md:px-12">
