@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import {
   createApertus,
+  CUT_OFF_REPAIR,
   type ApertusLogEntry,
   type ToolCall,
 } from "./call-tool";
@@ -109,6 +110,47 @@ describe("callTool", () => {
         attempts: 1,
       }),
     ]);
+  });
+
+  it("asks again without the cut-off output when it hit max_tokens", async () => {
+    const cutOff = toolResponse(
+      `{"factId": "move_date", "value": "2027-03-01"${" ".repeat(50)}`,
+    );
+    cutOff.choices[0]!.finish_reason = "length";
+    const { apertus, requests } = setup(cutOff, toolResponse(good));
+    const result = await apertus.callTool(baseCall);
+    expect(result.value).toEqual(good);
+    expect(result.meta.attempts).toBe(2);
+    const retry = requests[1]!.request.messages;
+    expect(retry.at(-1)).toEqual({ role: "user", content: CUT_OFF_REPAIR });
+    // The truncated answer is not sent back.
+    expect(retry.some((m) => m.role === "assistant")).toBe(false);
+  });
+
+  it("still repairs an invalid answer after a cut-off one", async () => {
+    const cutOff = toolResponse(`{"factId": "move_date"${" ".repeat(50)}`);
+    cutOff.choices[0]!.finish_reason = "length";
+    const { apertus, requests } = setup(
+      cutOff,
+      toolResponse({ factId: 3 }),
+      toolResponse(good),
+    );
+    const result = await apertus.callTool(baseCall);
+    expect(result.value).toEqual(good);
+    expect(requests).toHaveLength(3);
+  });
+
+  it("gives up after a second cut-off answer", async () => {
+    const cutOff = () => {
+      const r = toolResponse(`{"factId"${" ".repeat(50)}`);
+      r.choices[0]!.finish_reason = "length";
+      return r;
+    };
+    const { apertus, requests } = setup(cutOff(), cutOff(), toolResponse(good));
+    await expect(apertus.callTool(baseCall)).rejects.toMatchObject({
+      code: "model_output_invalid",
+    });
+    expect(requests).toHaveLength(2);
   });
 
   it("sends deterministic settings and forces the one tool", async () => {
