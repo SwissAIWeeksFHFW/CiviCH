@@ -1,10 +1,26 @@
 <!-- Co-authored-by: Claude Code <noreply@anthropic.com> -->
 
-# CiviCH
+# CiviCH 🇨🇭
+<img width="1024" height="1024" alt="civich_logo" src="https://github.com/user-attachments/assets/d3eecc3a-c3bf-46fe-91e2-f00830a246ad" />
 
-Describe a Swiss civic procedure in your own words ("I'm moving from Lausanne to Zürich on 1 March with my dog, a B permit and a car") and get a step-by-step plan, with every step traced to a quoted official source. Built on Apertus, the open Swiss model.
 
-Team conventions are in [`AGENTS.md`](AGENTS.md); read it before contributing.
+**Swiss paperwork, explained by an AI you can check.**
+
+Describe your procedure in your own words, _"I just bought a car, how do I register it?"_, and CiviCH asks only what it still needs, then builds your plan: every office, in order, with deadlines, fees and documents. Each step is backed by a quote from an official page, checked word for word by code.
+
+Built in 23 hours for the Swiss AI Weeks hackathon on **Apertus**, the fully open Swiss language model.
+
+## How it works
+
+**AI proposes → you confirm → rules decide → Apertus explains → sources prove.**
+
+- Apertus reads your sentence and suggests facts; nothing counts until you confirm it.
+- A rules engine (plain code, no AI) decides which steps apply and in what order.
+- CiviCH reads your two communes' official websites live and adds the steps they ask of you.
+- Every quote must appear verbatim on its page, or it is dropped. Procedures without rules get a clearly labelled **✎ AI-drafted** plan.
+- Your data stays in your browser; the server stores and logs nothing personal.
+
+Scope: Canton Vaud for now. Team conventions are in [`AGENTS.md`](AGENTS.md), the design in [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 ## Setup
 
@@ -26,7 +42,16 @@ pnpm dev                              # http://localhost:3000
 cp .env.example .env.local    # git-ignored; never commit it
 ```
 
-Then either fill in the Apertus values from the team password manager (live mode), or run offline in mock mode, which replays recorded responses and needs no key:
+For live mode you only need to fill in 4 fields, from the team password manager:
+
+| Variable | What it is |
+| --- | --- |
+| `APERTUS_BASE_URL` | Endpoint of the hosted Apertus API (https://api.publicai.co/v1)|
+| `APERTUS_API_KEY` | The API secret key |
+| `APERTUS_MODEL` | The pinned model id (swiss-ai/apertus-v1.5-70b)  |
+| `CIVICH_CARD_KEY` | Any random secret of 32+ characters: `openssl rand -hex 32` |
+
+Or run offline in mock mode, which replays recorded responses and needs no key:
 
 ```bash
 CIVICH_MOCK=1 pnpm dev
@@ -46,40 +71,4 @@ For end-to-end tests, download the browser once:
 
 ```bash
 pnpm exec playwright install chromium
-```
-
-## Commands
-
-| Command             | What it does                                         |
-| ------------------- | ---------------------------------------------------- |
-| `pnpm dev`          | Next.js dev server                                   |
-| `pnpm build`        | Production build                                     |
-| `pnpm lint`         | ESLint                                               |
-| `pnpm typecheck`    | Generate Next.js route types, then `tsc --noEmit`    |
-| `pnpm test`         | Vitest (unit, schema, engine), `*.test.ts(x)` files  |
-| `pnpm e2e`          | Playwright tests in `e2e/` (starts the dev server)   |
-| `pnpm format`       | Prettier, writes changes                             |
-| `pnpm format:check` | Prettier, check only                                 |
-
-Before every push: `pnpm lint && pnpm typecheck && pnpm test`.
-
-## Layout
-
-```text
-app/(main)/          App shell and pages (track A)
-app/api/             Route handlers (track C)
-components/intake/   Intake chat and answer widgets (track A)
-components/trust/    Trust bar, "What AI is this?" (track A)
-components/plan/     Plan board, cards, drawer (track B)
-components/audit/    Run record viewer, bundle download (track B)
-components/ui/       shadcn/ui primitives
-lib/schemas/         Shared Zod schemas (all tracks approve changes)
-lib/apertus/         Apertus client, tools, prompts (track C)
-lib/engine/          Pure rules engine (track D)
-lib/run-record/      Canonical JSON, hashes, replay (track C)
-packs/               Procedure packs and source snapshots (track D)
-eval/                Persona evaluation (track D)
-cli/                 civich replay CLI (track C)
-fixtures/            Plan fixtures and recorded Apertus responses
-e2e/                 Playwright tests
 ```
