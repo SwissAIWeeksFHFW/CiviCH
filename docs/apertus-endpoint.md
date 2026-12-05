@@ -62,7 +62,8 @@ PNG 64 px, PNG 1024 px, JPEG and WebP data URLs all accepted; the model named th
 **Consequence:** force `tool_choice` to the one tool per call, as planned; still Zod-parse the arguments with one repair retry (non-negotiable boundary rule).
 
 **Update 2026-12-05 (#159):** the provider no longer parses Apertus' tool calls. Forced to one function, the `arguments` string holds the model's native tool-call text, e.g. `<|tools_prefix|>[{"record_fact": {…}}]`, sometimes after a sentence of prose. `"required"` is ignored (no tool call). `"auto"` passed the probe but in `call-tool.live.test.ts` returned the call as plain text in `content` (`record_move(moveDate="2027-03-01", …)`).
-**Consequence:** keep forcing the tool. When the arguments are not JSON, `callTool` reads the native form strictly (`readNativeArguments`: exactly one call, to the requested tool) and Zod-parses the result as usual. Anything else gets the repair retry. If the provider fixes its parser, plain JSON arguments keep working unchanged.
+Later runs the same day returned the same forced call as call syntax (`record_move(moveDate="2027-03-01", municipality="Lausanne")`) and as JSON in a Markdown code fence, in the tool call or in the message `content`.
+**Consequence:** keep forcing the tool. `readToolArguments` (`lib/apertus/tool-arguments.ts`) unwraps plain JSON, the native form (exactly one call, to the requested tool), a fenced JSON object and call syntax with JSON values, from the arguments or from the message text. It never fixes values: the tool's Zod schema and the caller's check decide, and anything else gets the repair retry. If the provider fixes its parser, plain JSON arguments keep working unchanged.
 
 ### 5. JSON output
 

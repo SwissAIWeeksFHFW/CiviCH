@@ -316,7 +316,7 @@ Inside the `/api/plan` stream, errors arrive as an `error` event (the HTTP statu
 | `CIVICH_CARD_KEY` | random 32 bytes | HMAC key for card integrity (section 5); never committed |
 | `CIVICH_PROVIDER_NAME`, `CIVICH_PROVIDER_LOCATION`, `CIVICH_PROVIDER_RETENTION` *(provisional)* | — | Trust-bar and consent-sheet text; location badge hidden until verified |
 
-**Client.** OpenAI SDK with `baseURL` from env, `temperature: 0`, `seed` if the provider supports it, tool calls with `tool_choice` forced to the one tool; arguments are JSON or, since the provider stopped parsing them (#159), Apertus' native `<|tools_prefix|>[…]` form, read strictly before Zod. Endpoint capabilities (seed, thinking, latency, image limits) are recorded in `docs/apertus-endpoint.md`.
+**Client.** OpenAI SDK with `baseURL` from env, `temperature: 0`, `seed` if the provider supports it, tool calls with `tool_choice` forced to the one tool; since the provider stopped parsing Apertus' tool calls (#159), the arguments are unwrapped from whichever form comes back (JSON, native `<|tools_prefix|>[…]`, fenced JSON, call syntax) before Zod checks them. Endpoint capabilities (seed, thinking, latency, image limits) are recorded in `docs/apertus-endpoint.md`.
 
 **Tools**
 
