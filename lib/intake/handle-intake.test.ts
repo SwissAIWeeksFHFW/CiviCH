@@ -250,6 +250,8 @@ describe("handleIntake: AI-drafted tier (scope_task)", () => {
   const scoped = {
     in_scope: true,
     task: "Declare a birth in Vaud",
+    restatement:
+      "You'd like to declare your baby's birth in Vaud. Is that right?",
     reason: null,
     questions: [
       {
@@ -299,7 +301,8 @@ describe("handleIntake: AI-drafted tier (scope_task)", () => {
     expect(res.procedure).toEqual({
       packId: null,
       confidence: 0.9,
-      restatement: unmatched.restatement,
+      // scope_task's restatement: classify_request's is about the packs.
+      restatement: scoped.restatement,
       task: "Declare a birth in Vaud",
     });
     expect(res.proposedFacts).toEqual([
@@ -319,6 +322,27 @@ describe("handleIntake: AI-drafted tier (scope_task)", () => {
     expect(tools.calls[1]?.messages[1]?.content).toContain(
       JSON.stringify("We just had a baby in Lausanne"),
     );
+  });
+
+  it("scopes even when classify_request is unsure, since no pack matched", async () => {
+    const tools = fakeTools({
+      classify_request: {
+        ...unmatched,
+        confidence: 0.2,
+        clarify: "Neither procedure applies. Do you mean a birth certificate?",
+      },
+      scope_task: scoped,
+    });
+    const res = await handleIntake(
+      { text: "We just had a baby", facts: [] },
+      deps(tools.callTool),
+    );
+    expect(tools.calls.map((c) => c.tool.name)).toEqual([
+      "classify_request",
+      "scope_task",
+    ]);
+    expect(res.procedure?.task).toBe("Declare a birth in Vaud");
+    expect(res.clarify).toBeUndefined();
   });
 
   it("leaves out questions the user already answered", async () => {
@@ -379,6 +403,9 @@ describe("handleIntake: AI-drafted tier (scope_task)", () => {
     await expect(
       bad([{ ...scoped.questions[1], options: ["only one"] }]),
     ).rejects.toThrow(/2 to 6 options/);
+    await expect(
+      bad([{ ...scoped.questions[0], factId: "baby_name", type: "text" }]),
+    ).rejects.toThrow(/never ask for names/);
   });
 
   it("reads a typed answer to a drafted question with record_fact", async () => {

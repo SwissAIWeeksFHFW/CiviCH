@@ -271,6 +271,13 @@ async function classify(
     signal: deps.signal,
   });
 
+  // No pack fits: scope_task decides whether this is a procedure we can
+  // draft, whatever classify_request's confidence (which measures the pack
+  // match, so it is low exactly when nothing matches).
+  if (value.procedure === null) {
+    return scope(req, deps, { packId: null, confidence: value.confidence });
+  }
+
   if (value.confidence < MIN_CONFIDENCE) {
     return {
       ...(value.clarify && { clarify: value.clarify }),
@@ -285,9 +292,6 @@ async function classify(
     confidence: value.confidence,
     restatement: value.restatement,
   };
-  if (value.procedure === null) {
-    return scope(req, deps, { ...procedure, packId: null });
-  }
   const pack = packs.get(value.procedure);
   if (!pack) return { procedure, proposedFacts: [], next: [], done: true };
 
@@ -340,7 +344,7 @@ async function classify(
 async function scope(
   req: IntakeRequest,
   deps: IntakeDeps,
-  procedure: { packId: null; confidence: number; restatement: string },
+  procedure: { packId: null; confidence: number },
 ): Promise<IntakeResponse> {
   const { value } = await deps.callTool({
     tool: SCOPE_TASK_TOOL,
@@ -382,7 +386,11 @@ async function scope(
     return { clarify: result.reason, proposedFacts: [], next: [], done: false };
   }
   return {
-    procedure: { ...procedure, task: result.task },
+    procedure: {
+      ...procedure,
+      restatement: result.restatement,
+      task: result.task,
+    },
     proposedFacts: result.proposals,
     next: result.questions,
     done: result.questions.length === 0,

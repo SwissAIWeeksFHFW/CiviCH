@@ -15,6 +15,7 @@ export const PROMPTS = {
   planResearch: "plan-research.v1.md",
   checkCoverage: "check-coverage.v1.md",
   draftPlan: "draft-plan.v1.md",
+  checkEvidence: "check-evidence.v1.md",
 } as const;
 export type PromptName = keyof typeof PROMPTS;
 

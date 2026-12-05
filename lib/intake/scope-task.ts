@@ -38,6 +38,7 @@ export const ScopeTaskSchema = z.object({
   thinking: z.string().max(2000),
   in_scope: z.boolean(),
   task: z.string().min(1).max(200),
+  restatement: z.string().min(1).max(800).nullish(),
   reason: z.string().min(1).max(400).nullish(),
   questions: z.array(QuestionDraftSchema).max(MAX_DRAFT_QUESTIONS),
   facts: z
@@ -95,15 +96,31 @@ export function draftedQuestionPack(question: Question): Pack {
   };
 }
 
+/**
+ * Questions that only fill in a form (names, numbers, addresses): never
+ * needed to choose steps, so never asked (AGENTS.md privacy by design).
+ */
+const IDENTITY =
+  /(^|_)(name|names|nom|prenom|address|adresse|avs|ahv|passport|passeport|phone|telephone|email|iban|ssn|birthdate|date_of_birth|surname)($|_)/;
+
+export function isIdentityQuestion(factId: string): boolean {
+  return IDENTITY.test(factId);
+}
+
 /** The repair message for what the schema can't express, or null. */
 export function checkScope(out: ScopeTaskOutput): string | null {
   if (!out.in_scope) {
     return out.reason ? null : "reason is required when in_scope is false.";
   }
+  if (!out.restatement) return "restatement is required when in_scope is true.";
   const ids = out.questions.map((q) => q.factId);
   const bad = ids.find((id) => !FACT_ID.test(id));
   if (bad !== undefined) return `factId "${bad}" must be snake_case.`;
   if (new Set(ids).size !== ids.length) return "factIds must be unique.";
+  const identity = ids.find(isIdentityQuestion);
+  if (identity !== undefined) {
+    return `${identity}: never ask for names, numbers or addresses; ask only what changes which steps apply.`;
+  }
   for (const q of out.questions) {
     const n = q.options?.length ?? 0;
     if (q.type === "choice" && n < 2) {
@@ -124,6 +141,7 @@ export type ScopeResult =
   | {
       inScope: true;
       task: string;
+      restatement: string;
       /**
        * Questions not yet answered, in Apertus's order. A proposed fact's
        * question stays: the browser labels its chip from it and skips it
@@ -170,6 +188,7 @@ export function readScope(
   return {
     inScope: true,
     task: out.task,
+    restatement: out.restatement ?? out.task,
     questions: questions.filter((q) => !answered.has(q.factId)),
     proposals,
   };

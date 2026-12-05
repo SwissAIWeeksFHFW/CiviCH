@@ -60,6 +60,7 @@ const answers = {
       },
     ],
   },
+  check_evidence: { supported: ["check-conditions#0", "pass-test#0"] },
   draft_plan: {
     reasoning_summary: "First check you can apply, then pass the test.",
     phases: [
@@ -157,6 +158,7 @@ function draftDeps(over: Partial<DraftDeps> = {}, tools = fakeTools(answers)) {
       planResearch: prompt("research"),
       checkCoverage: prompt("coverage"),
       draftPlan: prompt("draft"),
+      checkEvidence: prompt("evidence"),
     },
     known: async () => ({
       pages: [knownPage, otherPage],
@@ -209,6 +211,7 @@ describe("startPlan, AI-drafted tier", () => {
       "plan_research",
       "check_coverage",
       "draft_plan",
+      "check_evidence",
     ]);
     // Only the gap queries go to the web search, and pages we hold are excluded.
     expect(searchWeb).toHaveBeenCalledWith(
@@ -282,7 +285,83 @@ describe("startPlan, AI-drafted tier", () => {
     expect(draftOnly.calls.map((c) => c.tool.name)).toEqual([
       "plan_research",
       "draft_plan",
+      "check_evidence",
     ]);
+  });
+
+  it("searches each subgoal's first query when the coverage check fails", async () => {
+    const { deps, searchWeb } = draftDeps(
+      {},
+      fakeTools({
+        ...answers,
+        check_coverage: new ApertusError("apertus_error"),
+      }),
+    );
+    const events = await collect(deps);
+    expect(searchWeb).toHaveBeenCalledWith(
+      ["conditions naturalisation permis", "test connaissances"],
+      expect.anything(),
+    );
+    expect(byType(events, "draft_ready")?.draft.searchedWeb).toBe(true);
+  });
+
+  it("keeps figures out of the reasoning summary, which is not quote-checked", async () => {
+    const { deps } = draftDeps(
+      {},
+      fakeTools({
+        ...answers,
+        draft_plan: {
+          ...(answers.draft_plan as object),
+          reasoning_summary:
+            "Declare within 3 days. Then apply for allowances with your employer.",
+        },
+      }),
+    );
+    const events = await collect(deps);
+    expect(byType(events, "draft_ready")?.draft.reasoning_summary).toBe(
+      "Then apply for allowances with your employer.",
+    );
+  });
+
+  it("drops quotes that don't support their step, leaving it unverified", async () => {
+    const { deps, tools } = draftDeps(
+      {},
+      fakeTools({
+        ...answers,
+        check_evidence: { supported: ["check-conditions#0"] },
+      }),
+    );
+    const events = await collect(deps);
+    const steps = byType(events, "draft_ready")?.draft.steps ?? [];
+    expect(
+      steps.map((s) => [s.id, s.evidence.length, s.droppedClaims]),
+    ).toEqual([
+      ["check-conditions", 1, 0],
+      ["pass-test", 0, 1],
+      ["ceremony", 0, 0],
+    ]);
+    // The web page is no longer cited, so it is not listed.
+    expect(
+      byType(events, "draft_ready")?.draft.sources.map((s) => s.id),
+    ).toEqual(["vd-naturalisation-prestation"]);
+    // Only steps with verified quotes are judged.
+    const judged = tools.calls[3]?.messages[1]?.content ?? "";
+    expect(judged).toContain('<quote id="pass-test#0">');
+    expect(judged).not.toContain('<step id="ceremony">');
+  });
+
+  it("keeps the verbatim quotes when the relevance check fails", async () => {
+    const { deps } = draftDeps(
+      {},
+      fakeTools({
+        ...answers,
+        check_evidence: new ApertusError("apertus_error"),
+      }),
+    );
+    const events = await collect(deps);
+    expect(
+      byType(events, "draft_ready")?.draft.steps.map((s) => s.evidence.length),
+    ).toEqual([1, 1, 0]);
   });
 
   it("ends with an error event when Apertus fails", async () => {

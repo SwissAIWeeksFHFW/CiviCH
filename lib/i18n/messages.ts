@@ -287,7 +287,7 @@ export const messages = {
       noQuote:
         "I couldn't find this on an official page. Ask {office} whether you need to do it.",
       searchedWeb: "Includes pages I found on official websites for you.",
-      readPages: "Pages I read",
+      readPages: "Pages these steps quote",
       stepsLabel: "AI-drafted steps, in order",
       empty: "I couldn't draft any steps from the official pages I found.",
     },

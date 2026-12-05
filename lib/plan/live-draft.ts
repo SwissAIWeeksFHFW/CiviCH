@@ -25,6 +25,7 @@ export function liveDraft(): DraftDeps {
       planResearch: loadPrompt("planResearch"),
       checkCoverage: loadPrompt("checkCoverage"),
       draftPlan: loadPrompt("draftPlan"),
+      checkEvidence: loadPrompt("checkEvidence"),
     },
     known: knownSources,
     searchWeb: (queries, options) => searchOfficialPages(queries, options),

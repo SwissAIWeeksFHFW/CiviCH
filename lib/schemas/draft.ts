@@ -69,7 +69,7 @@ export const AiDraftSchema = z.object({
   reasoning_summary: z.string().min(1),
   phases: z.array(PhaseSchema).min(1),
   steps: z.array(DraftedStepSchema).min(1),
-  /** Every page the draft was written from. */
+  /** The pages the draft's checked claims cite. */
   sources: z.array(DraftSourceSchema),
   /** True when official pages beyond our snapshots were searched. */
   searchedWeb: z.boolean(),

@@ -7,6 +7,7 @@
 //   check_coverage → subgoals those passages miss (only with a web search)
 //   official sites → pages found for the gaps (ch.ch, sem.admin.ch, vd.ch)
 //   draft_plan     → steps from those pages only, quotes checked by code
+//   check_evidence → quotes that don't support their step are dropped
 //
 // Events: facts_locked → pack_loaded (tier ai_drafted) → research × 1–3 →
 // draft_ready → layout_ready. The structure is model output, so the board
@@ -15,6 +16,9 @@
 // step without one says "⚠ Unverified" (non-negotiable 8).
 import { ApertusError } from "@/lib/apertus/errors";
 import {
+  applyEvidenceCheck,
+  buildEvidenceMessages,
+  CHECK_EVIDENCE_TOOL,
   buildCoverageMessages,
   buildDraftMessages,
   buildResearchMessages,
@@ -22,6 +26,9 @@ import {
   checkDraft,
   DRAFT_PLAN_TOOL,
   type DraftRequest,
+  MAX_GAPS,
+  MAX_QUERIES,
+  MAX_SUBGOALS,
   PLAN_RESEARCH_TOOL,
   verifyDraft,
 } from "@/lib/apertus/draft-plan";
@@ -49,7 +56,12 @@ export const WEB_PASSAGES = 6;
 
 export type DraftDeps = {
   callTool: CallTool;
-  prompts: { planResearch: Prompt; checkCoverage: Prompt; draftPlan: Prompt };
+  prompts: {
+    planResearch: Prompt;
+    checkCoverage: Prompt;
+    draftPlan: Prompt;
+    checkEvidence: Prompt;
+  };
   /** The official snapshots we hold, indexed (lib/retrieval/known-sources). */
   known(): Promise<{
     pages: CorpusPage[];
@@ -128,12 +140,11 @@ export async function* aiDraftedEvents(
       tool: PLAN_RESEARCH_TOOL,
       messages: buildResearchMessages(deps.prompts.planResearch, draftReq),
       signal: deps.signal,
-      check: (v) =>
-        v.queries.every((q) => v.subgoals.some((s) => s.id === q.subgoal))
-          ? null
-          : "every query's subgoal must be one of the subgoal ids",
     });
-    const { subgoals, queries } = research.value;
+    const subgoals = research.value.subgoals.slice(0, MAX_SUBGOALS);
+    const queries = research.value.queries
+      .filter((q) => subgoals.some((s) => s.id === q.subgoal))
+      .slice(0, MAX_QUERIES);
 
     const passages = known.index.search(
       queries.map((q) => q.q),
@@ -147,17 +158,27 @@ export async function* aiDraftedEvents(
     let gaps = 0;
     let webPages = 0;
     if (deps.searchWeb) {
-      const coverage = await deps.callTool({
-        tool: CHECK_COVERAGE_TOOL,
-        messages: buildCoverageMessages(
-          deps.prompts.checkCoverage,
-          subgoals,
-          passages,
-          new Map(known.pages.map((p) => [p.id, p])),
-        ),
-        signal: deps.signal,
-      });
-      const gapQueries = coverage.value.gaps.map((g) => g.query);
+      let gapQueries: string[];
+      try {
+        const coverage = await deps.callTool({
+          tool: CHECK_COVERAGE_TOOL,
+          messages: buildCoverageMessages(
+            deps.prompts.checkCoverage,
+            subgoals,
+            passages,
+            new Map(known.pages.map((p) => [p.id, p])),
+          ),
+          signal: deps.signal,
+        });
+        gapQueries = coverage.value.gaps.map((g) => g.query).slice(0, MAX_GAPS);
+      } catch (err) {
+        if (!(err instanceof ApertusError) || deps.signal?.aborted) throw err;
+        // The check is an optimisation: without it, search the web with
+        // each subgoal's first query rather than lose the plan.
+        gapQueries = subgoals
+          .flatMap((s) => queries.find((q) => q.subgoal === s.id)?.q ?? [])
+          .slice(0, MAX_GAPS);
+      }
       gaps = gapQueries.length;
       if (gapQueries.length > 0) {
         yield event({ type: "research", stage: "web", sources: pages.length });
@@ -203,9 +224,37 @@ export async function* aiDraftedEvents(
       check: checkDraft,
     });
 
-    const verified = verifyDraft(
+    let verified = verifyDraft(
       drafted.value,
       pages.map((p) => p.page),
+    );
+    if (verified.steps.some((s) => s.evidence.length > 0)) {
+      try {
+        const judged = await deps.callTool({
+          tool: CHECK_EVIDENCE_TOOL,
+          messages: buildEvidenceMessages(
+            deps.prompts.checkEvidence,
+            req.procedure,
+            verified.steps,
+          ),
+          signal: deps.signal,
+        });
+        verified = applyEvidenceCheck(
+          verified,
+          new Set(judged.value.supported),
+        );
+      } catch (err) {
+        if (!(err instanceof ApertusError) || deps.signal?.aborted) throw err;
+        // Without the relevance check the quotes are still verbatim; the
+        // plan is labelled AI-drafted either way.
+      }
+    }
+    const cited = new Set(
+      verified.steps.flatMap((s) => [
+        ...s.evidence.map((c) => c.source_id),
+        ...s.documents.map((c) => c.source_id),
+        ...[s.deadline, s.fee].flatMap((c) => (c ? [c.source_id] : [])),
+      ]),
     );
     deps.log?.({
       event: "plan.ai_drafted",
@@ -223,10 +272,14 @@ export async function* aiDraftedEvents(
       type: "draft_ready",
       draft: {
         task: req.procedure,
-        reasoning_summary: drafted.value.reasoning_summary,
+        reasoning_summary: verified.reasoningSummary,
         phases: verified.phases,
         steps: verified.steps,
-        sources: pages.map((p) => toDraftSource(p.page)),
+        // The pages the checked claims cite, in the order they were read:
+        // a page sent to the model but never cited proves nothing.
+        sources: pages
+          .filter((p) => cited.has(p.page.id))
+          .map((p) => toDraftSource(p.page)),
         searchedWeb: webPages > 0,
       },
     });

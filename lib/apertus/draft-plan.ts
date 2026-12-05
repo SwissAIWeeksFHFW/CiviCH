@@ -8,6 +8,8 @@
 //    new query each (searched on official websites).
 // 3. draft_plan: the steps, written only from the pages found, every claim
 //    with a verbatim quote.
+// 4. check_evidence: which verified quotes actually support their step (the
+//    quote check proves a quote is in its page, not that it is relevant).
 //
 // The draft then goes through the quote check like commune steps do: a
 // claim whose quote is not in its page is dropped and counted, never fixed
@@ -56,16 +58,22 @@ const KebabId = z.string().min(1).max(60);
 
 // --- plan_research ---------------------------------------------------------
 
+/** Most subgoals, queries and gaps used; extra ones are dropped, not refused. */
+export const MAX_SUBGOALS = 8;
+export const MAX_QUERIES = 12;
+export const MAX_GAPS = 4;
+
+// Lists are capped where they are used (draft-events.ts) rather than refused
+// here: an over-long list is still a usable answer, and every refusal costs
+// a repair retry.
 export const PlanResearchOutputSchema = z.strictObject({
   thinking: Thinking,
   subgoals: z
     .array(z.strictObject({ id: KebabId, label: z.string().min(1).max(200) }))
-    .min(1)
-    .max(8),
+    .min(1),
   queries: z
-    .array(z.strictObject({ subgoal: KebabId, q: z.string().min(2).max(120) }))
-    .min(1)
-    .max(12),
+    .array(z.strictObject({ subgoal: KebabId, q: z.string().min(2).max(200) }))
+    .min(1),
 });
 export type PlanResearchOutput = z.infer<typeof PlanResearchOutputSchema>;
 
@@ -80,11 +88,9 @@ export const PLAN_RESEARCH_TOOL = {
 
 export const CheckCoverageOutputSchema = z.strictObject({
   thinking: Thinking,
-  gaps: z
-    .array(
-      z.strictObject({ subgoal: KebabId, query: z.string().min(2).max(120) }),
-    )
-    .max(4),
+  gaps: z.array(
+    z.strictObject({ subgoal: z.string(), query: z.string().min(2).max(200) }),
+  ),
 });
 export type CheckCoverageOutput = z.infer<typeof CheckCoverageOutputSchema>;
 
@@ -283,6 +289,8 @@ export function buildDraftMessages(
 
 export type VerifiedDraft = {
   phases: { id: string; label: string }[];
+  /** The reasoning summary without figures (it is not quote-checked). */
+  reasoningSummary: string;
   steps: DraftedStep[];
   layout: PlanLayout;
   droppedClaims: number;
@@ -379,5 +387,120 @@ export function verifyDraft(
     },
     [],
   );
-  return { phases, steps, layout, droppedClaims };
+  return {
+    phases,
+    reasoningSummary: figureFreeSummary(
+      out.reasoning_summary,
+      out.phases.map((p) => p.label).join(" → "),
+    ),
+    steps,
+    layout,
+    droppedClaims,
+  };
+}
+
+// --- check_evidence --------------------------------------------------------
+
+export const CheckEvidenceOutputSchema = z.strictObject({
+  thinking: Thinking,
+  supported: z.array(z.string()),
+});
+
+export const CHECK_EVIDENCE_TOOL = {
+  name: "check_evidence",
+  description:
+    "Record the ids of the quotes that show their step is required for this procedure.",
+  schema: CheckEvidenceOutputSchema,
+} as const;
+
+/** Id of a step's evidence claim in check_evidence: "<stepId>#<index>". */
+export const claimId = (stepId: string, index: number) => `${stepId}#${index}`;
+
+export function buildEvidenceMessages(
+  prompt: Prompt,
+  task: string,
+  steps: readonly DraftedStep[],
+): ChatMessage[] {
+  const blocks = steps
+    .filter((s) => s.evidence.length > 0)
+    .map(
+      (s) =>
+        `<step id="${escapeAttr(s.id)}">\n${fence(`${s.title}\n${s.summary}`, "step")}\n` +
+        s.evidence
+          .map(
+            (c, i) =>
+              `<quote id="${escapeAttr(claimId(s.id, i))}">${fence(c.quote, "quote")}</quote>`,
+          )
+          .join("\n") +
+        "\n</step>",
+    );
+  return [
+    { role: "system", content: prompt.text },
+    {
+      role: "user",
+      content: [
+        `<request>\n${canonicalJson({ procedure: task })}\n</request>`,
+        ...blocks,
+      ].join("\n\n"),
+    },
+  ];
+}
+
+/**
+ * The draft with only the evidence judged relevant. A step left with none
+ * becomes unverified and loses its deadline, fee and documents; a step that
+ * keeps some keeps only the details from pages its evidence still cites.
+ * The layout is computed again. Pure.
+ */
+export function applyEvidenceCheck(
+  draft: VerifiedDraft,
+  supported: ReadonlySet<string>,
+): VerifiedDraft {
+  let removed = 0;
+  const steps = draft.steps.map((step): DraftedStep => {
+    const evidence = step.evidence.filter((_, i) =>
+      supported.has(claimId(step.id, i)),
+    );
+    if (evidence.length === step.evidence.length) return step;
+    const pages = new Set(evidence.map((c) => c.source_id));
+    const keep = <C extends { source_id: string }>(c: C | null) =>
+      c && pages.has(c.source_id) ? c : null;
+    const documents = step.documents.filter((d) => pages.has(d.source_id));
+    const deadline = keep(step.deadline);
+    const fee = keep(step.fee);
+    const dropped =
+      step.evidence.length -
+      evidence.length +
+      (step.documents.length - documents.length) +
+      (step.deadline && !deadline ? 1 : 0) +
+      (step.fee && !fee ? 1 : 0);
+    removed += dropped;
+    return DraftedStepSchema.parse({
+      ...step,
+      evidence,
+      documents,
+      deadline,
+      fee,
+      droppedClaims: step.droppedClaims + dropped,
+    });
+  });
+  const layout = layoutSteps(
+    {
+      phases: draft.phases,
+      anchor: null,
+      steps: steps.map((s) => ({
+        id: s.id,
+        phase: s.phase,
+        after: s.after,
+        status: s.evidence.length > 0 ? "included" : "undecidable",
+      })),
+    },
+    [],
+  );
+  return {
+    ...draft,
+    steps,
+    layout,
+    droppedClaims: draft.droppedClaims + removed,
+  };
 }

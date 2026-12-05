@@ -121,9 +121,12 @@ export function figureFreeSummary(summary: string, title: string): string {
   return kept || title;
 }
 
-/** A digit, or a number of days, weeks or months written out. */
+/**
+ * A digit, or a number of hours, days, weeks or months written out, with at
+ * most one word between ("three working days").
+ */
 const FIGURE =
-  /\d|\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|twenty|thirty)\s+(days?|weeks?|months?)\b/i;
+  /\d|\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|twenty|thirty)\s+(\w+\s+)?(hours?|days?|weeks?|months?)\b/i;
 
 /**
  * One Apertus call for one commune; returns the steps whose evidence passed

@@ -172,3 +172,15 @@ describe("verifyDraft", () => {
     expect(layout.edges).toEqual([{ from: "declarer-naissance", to: "next" }]);
   });
 });
+
+describe("figure filter", () => {
+  it("drops a written-out figure with a word before its unit", async () => {
+    const { figureFreeSummary } = await import("./generate-steps");
+    expect(
+      figureFreeSummary(
+        "Declare it within three working days. Bring your ID.",
+        "Declare",
+      ),
+    ).toBe("Bring your ID.");
+  });
+});
