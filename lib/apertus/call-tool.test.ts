@@ -182,8 +182,62 @@ describe("callTool", () => {
       value: good,
     });
     expect(String(requests[1]?.request.messages.at(-1)?.content)).toContain(
-      "not valid JSON",
+      "not a valid JSON object",
     );
+  });
+
+  it("reads arguments in Apertus' native tool-call format (#159)", async () => {
+    const native = `<|tools_prefix|>[{"record_fact": ${JSON.stringify(good)}}]`;
+    const { apertus, requests } = setup(toolResponse(native));
+    await expect(apertus.callTool(baseCall)).resolves.toMatchObject({
+      value: good,
+      meta: { attempts: 1 },
+    });
+    expect(requests).toHaveLength(1);
+  });
+
+  it("still checks native-format arguments with Zod", async () => {
+    const { apertus, requests } = setup(
+      toolResponse('<|tools_prefix|>[{"record_fact": {"factId": 1}}]'),
+      toolResponse(good),
+    );
+    await expect(apertus.callTool(baseCall)).resolves.toMatchObject({
+      value: good,
+      meta: { attempts: 2 },
+    });
+    expect(String(requests[1]?.request.messages.at(-1)?.content)).not.toContain(
+      "not a valid JSON object",
+    );
+  });
+
+  it("accepts the call written in the message text (#159)", async () => {
+    const { apertus, requests } = setup(
+      textResponse('record_fact(factId="move_date", value="2027-03-01")'),
+    );
+    await expect(apertus.callTool(baseCall)).resolves.toMatchObject({
+      value: good,
+      meta: { attempts: 1 },
+    });
+    expect(requests).toHaveLength(1);
+  });
+
+  it("repairs a written call whose arguments fail the schema", async () => {
+    const { apertus, requests } = setup(
+      textResponse('record_fact(factId="move_date")'),
+      toolResponse(good),
+    );
+    await expect(apertus.callTool(baseCall)).resolves.toMatchObject({
+      value: good,
+    });
+    expect(requests[1]?.request.messages.slice(-2)).toEqual([
+      { role: "assistant", content: 'record_fact(factId="move_date")' },
+      {
+        role: "user",
+        content: expect.stringContaining(
+          "arguments for record_fact are invalid",
+        ),
+      },
+    ]);
   });
 
   it("repairs an answer without a tool call", async () => {

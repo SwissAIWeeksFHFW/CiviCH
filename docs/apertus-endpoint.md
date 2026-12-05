@@ -61,9 +61,13 @@ PNG 64 px, PNG 1024 px, JPEG and WebP data URLs all accepted; the model named th
 `tool_choice` forced to one function, `"required"`, `"auto"` and forced with two tools defined: all returned `finish_reason=tool_calls` with arguments that parse as JSON and match the schema.
 **Consequence:** force `tool_choice` to the one tool per call, as planned; still Zod-parse the arguments with one repair retry (non-negotiable boundary rule).
 
+**Update 2026-12-05 (#159):** the provider no longer parses Apertus' tool calls. Forced to one function, the `arguments` string holds the model's native tool-call text, e.g. `<|tools_prefix|>[{"record_fact": {…}}]`, sometimes after a sentence of prose. `"required"` is ignored (no tool call). `"auto"` passed the probe but in `call-tool.live.test.ts` returned the call as plain text in `content` (`record_move(moveDate="2027-03-01", …)`).
+Later runs the same day returned the same forced call as call syntax (`record_move(moveDate="2027-03-01", municipality="Lausanne")`) and as JSON in a Markdown code fence, in the tool call or in the message `content`.
+**Consequence:** keep forcing the tool. `readToolArguments` (`lib/apertus/tool-arguments.ts`) unwraps plain JSON, the native form (exactly one call, to the requested tool), a fenced JSON object and call syntax with JSON values, from the arguments or from the message text. It never fixes values: the tool's Zod schema and the caller's check decide, and anything else gets the repair retry. If the provider fixes its parser, plain JSON arguments keep working unchanged.
+
 ### 5. JSON output
 
-`response_format: json_object` and `json_schema` (strict) both returned valid JSON. The *content* was wrong (it named a federal office for a Lausanne question), which is exactly why the engine and packs decide facts, not the model.
+`response_format: json_object` and `json_schema` (strict) both returned valid JSON (2026-12-04; on 2026-12-05 `json_object` was rejected with HTTP 400 and `json_schema` returned invalid JSON, see #159). The *content* was wrong (it named a federal office for a Lausanne question), which is exactly why the engine and packs decide facts, not the model.
 **Consequence:** tool calls stay the primary structured-output path; `json_schema` is a fallback.
 
 ### 6. Determinism

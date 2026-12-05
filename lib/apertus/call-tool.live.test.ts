@@ -4,7 +4,7 @@
 // persona data. Prints the outputs so the job log records that the same
 // request gave the same answer twice, and that a real response, once
 // recorded, replays in mock mode (#32).
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -63,8 +63,24 @@ describe.skipIf(!live)("callTool against live Apertus", () => {
       ],
     };
 
-    const first = await apertus.callTool(call);
-    const second = await apertus.callTool(call);
+    // On failure, print what the model answered (synthetic data only), so
+    // a provider change shows up in the job log instead of a bare
+    // model_output_invalid (#159).
+    const callOrExplain = async () => {
+      try {
+        return await apertus.callTool(call);
+      } catch (err) {
+        for (const file of await readdir(dir)) {
+          const { response } = JSON.parse(
+            await readFile(path.join(dir, file), "utf8"),
+          );
+          console.log(JSON.stringify(response?.choices?.[0]?.message));
+        }
+        throw err;
+      }
+    };
+    const first = await callOrExplain();
+    const second = await callOrExplain();
     // Synthetic data only, so printing the outputs is safe. Meta holds the
     // served model, fingerprint, attempts, latency and tokens: no headers.
     console.log(
