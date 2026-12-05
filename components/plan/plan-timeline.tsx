@@ -53,7 +53,7 @@ function PhaseRow({ phase }: { phase: TimelinePhase }) {
             accent.label,
           )}
         >
-          {phase.label}
+          {t.phases[phase.id] ?? phase.label}
         </h3>
         {phase.range ? (
           <span className="text-sm font-medium text-subtle-foreground">

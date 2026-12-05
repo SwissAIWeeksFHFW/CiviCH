@@ -1,0 +1,121 @@
+// Co-authored-by: Claude Code <noreply@anthropic.com>
+// The board's side of the /api/plan stream (ARCHITECTURE.md section 5):
+// fold PlanEvents into what the board shows. layout_ready brings the outline
+// cards (titles, phases, due dates); card_explained (#73) fills in their text.
+// Pure: the fetch lives in plan-api.ts, the effect in use-plan-stream.ts.
+import { format } from "@/lib/i18n/format";
+import { messages } from "@/lib/i18n/messages";
+import type {
+  CardText,
+  ErrorCode,
+  Evaluation,
+  PlanEvent,
+  PlanLayout,
+} from "@/lib/schemas";
+
+/** An API error code, or what went wrong before one could be read. */
+export type PlanFailure = ErrorCode | "network" | "invalid_response";
+
+export type PlanStreamState = {
+  /**
+   * loading: request sent, no layout yet. outline: layout shown, card text
+   * may still come. ready: the stream ended. failed: see `failure`.
+   */
+  status: "loading" | "outline" | "ready" | "failed";
+  /** facts_locked: how many confirmed facts the plan uses. */
+  factCount: number | null;
+  evaluation: Evaluation | null;
+  layout: PlanLayout | null;
+  /** Step id → pack title, for outline cards. */
+  titles: Readonly<Record<string, string>>;
+  /** Step id → Apertus card text, as it arrives. */
+  cards: Readonly<Record<string, CardText>>;
+  failure: PlanFailure | null;
+};
+
+export const initialPlanStream: PlanStreamState = {
+  status: "loading",
+  factCount: null,
+  evaluation: null,
+  layout: null,
+  titles: {},
+  cards: {},
+  failure: null,
+};
+
+export type PlanStreamAction =
+  | { type: "start" }
+  | { type: "event"; event: PlanEvent }
+  /** The stream ended without an error event. */
+  | { type: "end" }
+  | { type: "failed"; failure: PlanFailure };
+
+export function planStreamReducer(
+  state: PlanStreamState,
+  action: PlanStreamAction,
+): PlanStreamState {
+  switch (action.type) {
+    case "start":
+      return initialPlanStream;
+    case "failed":
+      return { ...state, status: "failed", failure: action.failure };
+    case "end":
+      // A stream that ends before the layout has nothing to show.
+      if (state.status === "failed") return state;
+      return state.layout
+        ? { ...state, status: "ready" }
+        : { ...state, status: "failed", failure: "invalid_response" };
+    case "event":
+      return applyEvent(state, action.event);
+  }
+}
+
+function applyEvent(state: PlanStreamState, e: PlanEvent): PlanStreamState {
+  switch (e.type) {
+    case "facts_locked":
+      return { ...state, factCount: e.count };
+    case "rules_evaluated":
+      return { ...state, evaluation: e.evaluation };
+    case "layout_ready":
+      return {
+        ...state,
+        status: "outline",
+        layout: e.layout,
+        titles: e.titles,
+      };
+    case "card_explained":
+      return { ...state, cards: { ...state.cards, [e.card.stepId]: e.card } };
+    case "error":
+      // Layout already shown stays valid when explanation fails (section 5).
+      return { ...state, status: "failed", failure: e.code };
+    case "pack_loaded":
+    case "run_record_ready":
+      return state;
+  }
+}
+
+const t = messages.plan.stream;
+
+/** "8 facts confirmed · 9 steps apply · writing the details…" */
+export function streamStatus(state: PlanStreamState): string {
+  if (state.status === "failed") {
+    return state.failure === "unknown_pack" ? t.unknownPack : t.error;
+  }
+  const parts: string[] = [];
+  if (state.factCount !== null) {
+    parts.push(
+      state.factCount === 1
+        ? t.factsLockedOne
+        : format(t.factsLocked, { n: String(state.factCount) }),
+    );
+  }
+  if (state.layout) {
+    const n = state.layout.nodes.length;
+    parts.push(
+      n === 1 ? t.stepsApplyOne : format(t.stepsApply, { n: String(n) }),
+    );
+  }
+  if (state.status === "loading") parts.push(t.loading);
+  if (state.status === "outline") parts.push(t.explaining);
+  return parts.join(" · ");
+}

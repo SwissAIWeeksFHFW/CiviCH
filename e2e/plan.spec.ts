@@ -56,3 +56,51 @@ test("lists the steps that are not needed, with the reason", async ({
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
   await expect(steps.getByText(/You answered No/)).toBeVisible();
 });
+
+test("builds the user's own plan from /api/plan after the intake (#69)", async ({
+  page,
+}) => {
+  // Giulia's exact sentence has a recording, so this runs the real intake.
+  await page.goto("/");
+  const input = page.getByLabel("Describe what you need to do");
+  await input.fill(
+    "I'm moving from Morges to Lausanne on 1 March with my dog, a B permit and a car",
+  );
+  await input.press("Enter");
+  const chat = page.getByRole("region", { name: "Conversation" });
+  const steps = page.getByRole("region", { name: "Your steps" });
+  await chat.getByRole("button", { name: "Yes" }).click();
+
+  // While the intake runs, only the placeholder.
+  await expect(steps.getByText(/More steps are on their way/)).toBeVisible();
+
+  await chat
+    .getByRole("group", {
+      name: "Does your residence permit expire within the next 3 months?",
+    })
+    .getByRole("button", { name: "No" })
+    .click();
+  await chat
+    .getByRole("group", { name: "Are school-age children moving with you?" })
+    .getByRole("button", { name: "No" })
+    .click();
+
+  await expect(
+    steps.getByRole("status").filter({ hasText: /facts confirmed/ }),
+  ).toHaveText(/^8 facts confirmed · 8 steps apply/);
+  await expect(
+    steps.getByRole("heading", { name: "Your move to Lausanne" }),
+  ).toBeVisible();
+  // 8, not the fixture's 7: the pack has more steps, and "No" to the permit
+  // expiring drops the renewal the fixture leaves undecidable.
+  await expect(steps.getByText("0 of 8 done")).toBeVisible();
+  // Steps the fixture doesn't have: the board follows the engine.
+  await expect(
+    steps.getByText("Prévenir les services industriels et votre opérateur"),
+  ).toBeVisible();
+  await expect(
+    steps.getByText("Désinscrire votre chien de votre ancienne commune"),
+  ).toBeVisible();
+  await expect(steps.getByText("Before you move")).toBeVisible();
+  await expect(steps.getByText(/More steps are on their way/)).toHaveCount(0);
+});

@@ -209,6 +209,23 @@ export const messages = {
     today: "today",
     inWeeks: "in {n} weeks",
     notNeeded: "Not needed for you ({n})",
+    /** Phase names by pack phase id; the pack's own label (French) otherwise. */
+    phases: {
+      before_move: "Before you move",
+      after_move: "After you arrive",
+    } as Record<string, string>,
+    /** Progress of the /api/plan stream, announced to screen readers. */
+    stream: {
+      loading: "Building your plan…",
+      factsLocked: "{n} facts confirmed",
+      factsLockedOne: "1 fact confirmed",
+      stepsApply: "{n} steps apply",
+      stepsApplyOne: "1 step applies",
+      explaining: "writing the details…",
+      error: "I couldn't build your plan.",
+      unknownPack: "I don't have checked rules for this procedure.",
+      retry: "Try again",
+    },
   },
 } as const;
 

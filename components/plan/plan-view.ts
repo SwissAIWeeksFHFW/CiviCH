@@ -67,6 +67,8 @@ export type PlanViewInput = {
   layout: PlanLayout;
   cards: Readonly<Record<string, CardText>>;
   steps: Readonly<Record<string, StepDetail>>;
+  /** Step id → title from the plan stream, for steps without details. */
+  titles?: Readonly<Record<string, string>>;
   progress: Readonly<Record<string, StepProgress>>;
   /** The engine's decisions, for each step's verification; null before the engine ran. */
   evaluation: Pick<Evaluation, "decisions"> | null;
@@ -87,9 +89,10 @@ export function daysBetween(from: string, to: string): number {
 
 export function buildPlanView(input: PlanViewInput): PlanView {
   const { layout, cards, steps, progress, evaluation, offices } = input;
+  const titles = input.titles ?? {};
   const { anchorDate, today } = input;
   const nodes = new Map(layout.nodes.map((n) => [n.stepId, n]));
-  const title = (id: string) => steps[id]?.title ?? id;
+  const title = (id: string) => titles[id] ?? steps[id]?.title ?? id;
   const officeName = (id: string) => {
     const office = steps[id]?.office;
     return office ? (offices[office]?.name ?? null) : null;
