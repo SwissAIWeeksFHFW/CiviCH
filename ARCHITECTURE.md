@@ -1,3 +1,5 @@
+<!-- Co-authored-by: Claude Code <noreply@anthropic.com> -->
+
 # CiviCH architecture
 
 How the system works: components, data, the planning pipeline, and its guarantees. How we work together (conventions, workflow) lives in [AGENTS.md](AGENTS.md). The product plan is the source of truth for *what* we build; this file explains *how*.
@@ -179,11 +181,19 @@ type DraftPlan = {              // draft_plan output, AI-drafted tier only
   reasoning_summary: string;
 };
 
+type StepDetail = Omit<Step, "applies_if" | "after">;
+type PlanDetails = {            // pack data the board renders, rule-checked tier only
+  steps: Record<string, StepDetail>;   // every step the plan decides
+  offices: Record<string, Office>;     // the offices those steps name
+  sources: Source[];                   // the sources those steps cite, pack order
+};
+
 type PlanResult = {
   tier: "rule_checked" | "ai_drafted";
   pack: { id: string; version: string; sha256: string } | null;
   evaluation: Evaluation | null;   // null in AI-drafted tier
   draft: DraftPlan | null;         // null in rule-checked tier
+  details: PlanDetails | null;     // null in AI-drafted tier
   layout: PlanLayout;
   cards: Record<string, CardText>; manifest: RunManifest;
 };
@@ -192,7 +202,7 @@ type PlanEvent =
   | { type: "facts_locked"; factsHash: string; count: number }
   | { type: "pack_loaded"; pack: PlanResult["pack"]; tier: PlanResult["tier"]; sourceCount: number }
   | { type: "rules_evaluated"; evaluation: Evaluation }               // rule-checked tier only
-  | { type: "layout_ready"; layout: PlanLayout; titles: Record<string, string> }
+  | { type: "layout_ready"; layout: PlanLayout; titles: Record<string, string>; details: PlanDetails | null }
   | { type: "card_explained"; card: CardText; cached: boolean }
   | { type: "run_record_ready"; manifest: RunManifest }
   | { type: "error"; code: ErrorCode; message: string; stepId?: string };

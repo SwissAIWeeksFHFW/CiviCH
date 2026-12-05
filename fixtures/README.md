@@ -2,7 +2,7 @@
 
 # Fixtures
 
-Hand-written data that the UI tracks build against until the API streams real plans. `fixtures.test.ts` checks both files against `@/lib/schemas`.
+Hand-written data that the UI tracks build against until the API streams real plans. `fixtures.test.ts` checks both files against `@/lib/schemas`, and checks the plan's `details` against `packs/vd-moving`.
 
 ## `giulia-plan.json`
 
@@ -24,7 +24,7 @@ What is real and what is a placeholder:
 - **Real:** every quote is copied word for word from a snapshot in `packs/vd-moving/sources/`, and each evidence `sha256` is that snapshot's hash. `fixtures.test.ts` checks both.
 - **Placeholder:** `cacheKey`, `mac`, the prompt hash and the pack hash, plus `structureHash` and the card hashes, which aren't computed with the canonical JSON from `lib/run-record`. The model provider is `"fixture"`.
 - When a snapshot is re-fetched, its hash changes: update the matching `sha256` values here (the test tells you which).
-- Step titles, fees and offices are not part of `PlanResult`; they come from the pack (#63) or the `layout_ready` event's `titles`.
+- **Step details** (title, fee, how, office, documents, subtasks and cited sources) are in `details`, copied from `packs/vd-moving` for every step the plan decides (#141). They replace the old `giulia-steps.json`. When the pack changes, update `details` (the test shows the diff).
 
 ## `questions.json`
 

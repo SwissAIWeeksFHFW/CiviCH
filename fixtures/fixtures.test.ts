@@ -3,12 +3,15 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { PlanResultSchema, QuestionSchema, SourceSchema } from "@/lib/schemas";
+import {
+  PlanResultSchema,
+  QuestionSchema,
+  SourceSchema,
+  StepDetailSchema,
+} from "@/lib/schemas";
 import vdMovingSources from "@/packs/vd-moving/sources.json";
 import { loadPack } from "@/lib/engine";
-import { GiuliaStepsSchema } from "@/components/plan/giulia-demo";
 import giuliaPlanJson from "./giulia-plan.json";
-import giuliaStepsJson from "./giulia-steps.json";
 import questionsJson from "./questions.json";
 
 const plan = PlanResultSchema.parse(giuliaPlanJson);
@@ -160,29 +163,33 @@ describe("fixtures/questions.json", () => {
   });
 });
 
-describe("fixtures/giulia-steps.json", () => {
-  it("is the vd-moving pack's detail for every step Giulia's plan decides", async () => {
+describe("fixtures/giulia-plan.json details", () => {
+  it("are the vd-moving pack's detail for every step Giulia's plan decides", async () => {
     const { pack } = await loadPack("vd-moving");
-    const fixture = GiuliaStepsSchema.parse(giuliaStepsJson);
+    const details = plan.details;
+    expect(details).not.toBeNull();
+    expect(plan.pack).toMatchObject({ id: pack.id, version: pack.version });
     const ids = decisions.map((d) => d.stepId);
-    const steps = ids.map((id) => {
-      const step = pack.steps.find((s) => s.id === id);
-      expect(step, id).toBeDefined();
-      // The board gets everything but the rule and the dependencies.
-      return Object.fromEntries(
-        Object.entries(step!).filter(
-          ([k]) => k !== "applies_if" && k !== "after",
-        ),
-      );
-    });
-    expect(fixture.pack).toEqual({ id: pack.id, version: pack.version });
-    expect(fixture.steps).toEqual(steps);
-    const cited = new Set(steps.flatMap((s) => s.sources));
-    expect(fixture.sources).toEqual(
+    const steps = Object.fromEntries(
+      ids.map((id) => {
+        const step = pack.steps.find((s) => s.id === id);
+        expect(step, id).toBeDefined();
+        // The board gets everything but the rule and the dependencies.
+        const detail = Object.fromEntries(
+          Object.entries(step!).filter(
+            ([k]) => k !== "applies_if" && k !== "after",
+          ),
+        );
+        return [id, StepDetailSchema.parse(detail)];
+      }),
+    );
+    expect(details?.steps).toEqual(steps);
+    const cited = new Set(Object.values(steps).flatMap((s) => s.sources));
+    expect(details?.sources).toEqual(
       pack.sources.filter((s) => cited.has(s.id)),
     );
-    const offices = new Set(steps.map((s) => s.office));
-    expect(fixture.offices).toEqual(
+    const offices = new Set(Object.values(steps).map((s) => s.office));
+    expect(details?.offices).toEqual(
       Object.fromEntries(
         Object.entries(pack.offices).filter(([id]) => offices.has(id)),
       ),
