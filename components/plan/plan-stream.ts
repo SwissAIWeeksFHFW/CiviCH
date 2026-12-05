@@ -105,6 +105,8 @@ function applyEvent(state: PlanStreamState, e: PlanEvent): PlanStreamState {
         communes: { ...state.communes, [e.commune.role]: e.commune },
       };
     case "pack_loaded":
+    case "research":
+    case "draft_ready":
     case "run_record_ready":
       return state;
   }
