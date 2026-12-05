@@ -35,22 +35,28 @@ export function stepIcon(stepId: string): StaticImageData {
   return STEP_ICONS[stepId] ?? file;
 }
 
-/** Accent per phase position: the procedure colour, then blue, then green. */
+/**
+ * Accent per phase position: the procedure colour, then blue, then green.
+ * `number` is for small numbered circles (text shades pass 4.5:1 on soft).
+ */
 const PHASE_ACCENTS = [
   {
     dot: "bg-moving",
     label: "text-moving-foreground",
     tile: "bg-moving-soft text-moving",
+    number: "bg-moving-soft text-moving-foreground",
   },
   {
     dot: "bg-arrive",
     label: "text-arrive-foreground",
     tile: "bg-arrive-soft text-arrive",
+    number: "bg-arrive-soft text-arrive-foreground",
   },
   {
     dot: "bg-success",
     label: "text-success",
     tile: "bg-success-soft text-success",
+    number: "bg-success-soft text-success",
   },
 ] as const;
 

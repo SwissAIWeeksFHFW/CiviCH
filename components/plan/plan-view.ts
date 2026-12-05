@@ -8,6 +8,7 @@ import type {
   Evaluation,
   Office,
   PlanLayout,
+  Source,
   Step,
   StepProgress,
 } from "@/lib/schemas";
@@ -41,6 +42,32 @@ export type TimelineStep = {
   unverified: boolean;
   /** Name of the step's office, or null if the pack has none for it. */
   office: string | null;
+  // Expanded card (Figma 38:863), all from the pack or the checked card text.
+  how: StepDetail["how"] | null;
+  /** "What to do", in the pack's order. */
+  subtasks: string[];
+  /** "Have these ready". */
+  documents: string[];
+  /** "Why you need to do this": the card's conclusion, or null while explained. */
+  why: string | null;
+  /**
+   * The engine checked the rule and every quote matched its source: the
+   * card may say "Checked against the official rules".
+   */
+  checked: boolean;
+  /** The page the step's quote comes from, else its first source. */
+  source: TimelineSource | null;
+};
+
+/** A link to an official page, e.g. "lausanne.ch · Arrivée…". */
+export type TimelineSource = { title: string; url: string; host: string };
+
+/** One row of the "Official sources" card (Figma 57:664). */
+export type OfficialSource = {
+  number: number;
+  stepId: string;
+  stepTitle: string;
+  source: TimelineSource;
 };
 
 export type TimelinePhase = {
@@ -61,6 +88,8 @@ export type PlanView = {
   total: number;
   done: number;
   notNeeded: { stepId: string; title: string; reason: string }[];
+  /** One official page per step, in step order; steps without one are left out. */
+  sources: OfficialSource[];
 };
 
 export type PlanViewInput = {
@@ -74,6 +103,8 @@ export type PlanViewInput = {
   evaluation: Pick<Evaluation, "decisions"> | null;
   /** The pack's offices, by id. */
   offices: Readonly<Record<string, Pick<Office, "name">>>;
+  /** The pack's sources, for the card's source line and "Official sources". */
+  sources?: readonly Pick<Source, "id" | "title" | "url">[];
   /** The anchor fact's date (move_date), or null when unknown. */
   anchorDate: string | null;
   /** Today as an ISO date (YYYY-MM-DD), in the user's time zone. */
@@ -85,6 +116,11 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** Whole days from `from` to `to`, both ISO dates. */
 export function daysBetween(from: string, to: string): number {
   return Math.round((Date.parse(to) - Date.parse(from)) / DAY_MS);
+}
+
+/** "www.lausanne.ch" → "lausanne.ch", for link labels. */
+export function sourceHost(url: string): string {
+  return new URL(url).hostname.replace(/^www\./, "");
 }
 
 export function buildPlanView(input: PlanViewInput): PlanView {
@@ -102,10 +138,23 @@ export function buildPlanView(input: PlanViewInput): PlanView {
   const ordered = layout.phases.flatMap((phase, phaseIndex) =>
     phase.stepIds.map((stepId) => ({ stepId, phaseIndex, phase })),
   );
+  const sourcesById = new Map(
+    (input.sources ?? []).map((s) => [s.id, s] as const),
+  );
+  /** The page the card's quote comes from, else the step's first source. */
+  const stepSource = (id: string): TimelineSource | null => {
+    const quoted = cards[id]?.why.evidence[0]?.source_id;
+    const sourceId = quoted ?? steps[id]?.sources[0];
+    const source = sourceId ? sourcesById.get(sourceId) : undefined;
+    return source
+      ? { title: source.title, url: source.url, host: sourceHost(source.url) }
+      : null;
+  };
+  const verification = new Map(
+    (evaluation?.decisions ?? []).map((d) => [d.stepId, d.verification]),
+  );
   const unverified = new Set(
-    (evaluation?.decisions ?? [])
-      .filter((d) => d.verification === "unverified")
-      .map((d) => d.stepId),
+    [...verification].filter(([, v]) => v === "unverified").map(([id]) => id),
   );
   // Next up: the first open step the engine could check. An unverified step
   // may not apply, so it is never the one we push the user to do first.
@@ -159,6 +208,14 @@ export function buildPlanView(input: PlanViewInput): PlanView {
         fee: steps[stepId]?.fee ?? null,
         unverified: unverified.has(stepId),
         office: officeName(stepId),
+        how: steps[stepId]?.how ?? null,
+        subtasks: steps[stepId]?.subtasks ?? [],
+        documents: steps[stepId]?.documents ?? [],
+        why: cards[stepId]?.why.conclusion ?? null,
+        checked:
+          verification.get(stepId) === "rule_checked" &&
+          cards[stepId]?.why.quotes_verified === true,
+        source: stepSource(stepId),
       });
     }
   });
@@ -176,5 +233,17 @@ export function buildPlanView(input: PlanViewInput): PlanView {
       title: title(n.stepId),
       reason: n.reason,
     })),
+    sources: items.flatMap((item) =>
+      item.kind === "step" && item.source
+        ? [
+            {
+              number: item.number,
+              stepId: item.stepId,
+              stepTitle: item.title,
+              source: item.source,
+            },
+          ]
+        : [],
+    ),
   };
 }

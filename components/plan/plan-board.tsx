@@ -26,7 +26,12 @@ export function PlanBoard({ to, building = false, ...input }: PlanBoardProps) {
         total={view.total}
         notNeeded={view.notNeeded}
       />
-      <PlanTimeline items={view.items} to={to} building={building} />
+      <PlanTimeline
+        items={view.items}
+        sources={view.sources}
+        to={to}
+        building={building}
+      />
     </div>
   );
 }
