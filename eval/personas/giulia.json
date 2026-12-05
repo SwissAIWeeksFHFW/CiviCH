@@ -1,0 +1,81 @@
+{
+  "id": "giulia",
+  "title": "Giulia, 29, moves Morges → Lausanne with a dog, a car and a B permit that expires soon",
+  "pack": "vd-moving",
+  "covers": "The demo persona: every conditional step of vd-moving is switched on at once.",
+  "facts": [
+    {
+      "id": "from_municipality",
+      "value": "Morges",
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "to_municipality",
+      "value": "Lausanne",
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "move_date",
+      "value": "2027-03-01",
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "nationality",
+      "value": "italienne",
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "permit",
+      "value": "B",
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "permit_expires_soon",
+      "value": true,
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "has_car",
+      "value": true,
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "has_dog",
+      "value": true,
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "has_children",
+      "value": false,
+      "source": "user",
+      "confirmed": true
+    }
+  ],
+  "expected": {
+    "included": [
+      "forward_mail",
+      "notify_utilities",
+      "deregister_morges",
+      "deregister_dog",
+      "register_lausanne",
+      "renew_permit",
+      "update_vehicle",
+      "register_dog",
+      "health_insurer"
+    ],
+    "excluded": [
+      "deregister_other_commune",
+      "register_other_commune",
+      "enrol_school"
+    ],
+    "undecidable": []
+  }
+}

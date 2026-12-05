@@ -1,0 +1,81 @@
+{
+  "id": "thomas-swiss-family",
+  "title": "Thomas, Swiss, moves Morges → Lausanne with two school-age children, no car and no dog",
+  "pack": "vd-moving",
+  "covers": "A Swiss resident: no permit step, but the school step applies.",
+  "facts": [
+    {
+      "id": "from_municipality",
+      "value": "Morges",
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "to_municipality",
+      "value": "Lausanne",
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "move_date",
+      "value": "2027-08-15",
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "nationality",
+      "value": "suisse",
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "permit",
+      "value": "none",
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "permit_expires_soon",
+      "value": false,
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "has_car",
+      "value": false,
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "has_dog",
+      "value": false,
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "has_children",
+      "value": true,
+      "source": "user",
+      "confirmed": true
+    }
+  ],
+  "expected": {
+    "included": [
+      "forward_mail",
+      "notify_utilities",
+      "deregister_morges",
+      "register_lausanne",
+      "health_insurer",
+      "enrol_school"
+    ],
+    "excluded": [
+      "deregister_other_commune",
+      "deregister_dog",
+      "register_other_commune",
+      "renew_permit",
+      "update_vehicle",
+      "register_dog"
+    ],
+    "undecidable": []
+  }
+}
