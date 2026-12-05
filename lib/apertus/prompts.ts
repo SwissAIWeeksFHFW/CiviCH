@@ -10,6 +10,7 @@ import path from "node:path";
 export const PROMPTS = {
   classifyRequest: "classify-request.v2.md",
   recordFact: "record-fact.v2.md",
+  generateSteps: "generate-steps.v1.md",
 } as const;
 export type PromptName = keyof typeof PROMPTS;
 

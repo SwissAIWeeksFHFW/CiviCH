@@ -3,7 +3,7 @@
 // recordings: one file per requested URL, named by its sha256. Bodies are
 // stored without scripts and styles (never page text), so files stay small.
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { stripNoise } from "./html";
@@ -44,13 +44,21 @@ export function replayFetchPage(dir = WEB_FIXTURES_DIR): FetchPage {
   };
 }
 
-/** Record mode: fetch live and keep each page for mock mode. */
+/**
+ * Record mode: answer from an existing recording when there is one (so the
+ * pages, and the Apertus requests built from them, match mock mode),
+ * otherwise fetch live and keep the page for mock mode.
+ */
 export function recordingFetchPage(
   live: FetchPage,
   dir = WEB_FIXTURES_DIR,
   today = () => new Date().toISOString().slice(0, 10),
 ): FetchPage {
+  const replay = replayFetchPage(dir);
   return async (url, allowHost) => {
+    if (existsSync(path.join(dir, pageFileName(url.href)))) {
+      return replay(url, allowHost);
+    }
     const page: FetchedPage = await live(url, allowHost);
     mkdirSync(dir, { recursive: true });
     const stored = { ...page, body: stripNoise(page.body), recorded: today() };
