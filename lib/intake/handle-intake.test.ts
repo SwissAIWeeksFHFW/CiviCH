@@ -212,9 +212,7 @@ describe("handleIntake: first turn (classify_request)", () => {
       { text: giulia, facts: [confirmed("has_dog", false)] },
       giuliaClassified,
     );
-    expect(res.proposedFacts.find((f) => f.id === "has_dog")?.value).toBe(
-      true,
-    );
+    expect(res.proposedFacts.find((f) => f.id === "has_dog")?.value).toBe(true);
   });
 
   it("takes a correction from a later message (Versoix → gland)", async () => {
@@ -238,7 +236,10 @@ describe("handleIntake: first turn (classify_request)", () => {
     expect(res.clarify).toBeUndefined();
     // The model sees every message, oldest first.
     expect(calls[0]?.messages[1]?.content).toContain(
-      JSON.stringify(["Im moving to Versoix from montreux", "I meant to gland"]),
+      JSON.stringify([
+        "Im moving to Versoix from montreux",
+        "I meant to gland",
+      ]),
     );
   });
 
@@ -714,7 +715,9 @@ describe("handleIntake: code checks communes against the register", () => {
       clarify: "Atlantis does not exist.",
     });
     expect(res.proposedFacts).toEqual([]);
-    expect(res.clarify).toMatch(/couldn't find a Swiss commune called .Atlantis/);
+    expect(res.clarify).toMatch(
+      /couldn't find a Swiss commune called .Atlantis/,
+    );
   });
 
   it("uses the official commune name for a typo", async () => {
@@ -730,7 +733,10 @@ describe("handleIntake: code checks communes against the register", () => {
   });
 
   it("accepts a move within the same commune", async () => {
-    const { res } = await run(answer("Morges, just a bigger flat"), says("Morges"));
+    const { res } = await run(
+      answer("Morges, just a bigger flat"),
+      says("Morges"),
+    );
     expect(res.proposedFacts.map((f) => [f.id, f.value])).toEqual([
       ["to_municipality", "Morges"],
     ]);

@@ -203,9 +203,7 @@ function conversation(text: string): string[] {
     .filter(Boolean);
 }
 
-type CommuneCheck =
-  | { ok: true; name: string }
-  | { ok: false; problem: string };
+type CommuneCheck = { ok: true; name: string } | { ok: false; problem: string };
 
 /**
  * Resolves a commune the model copied from the user's words against the
@@ -220,10 +218,14 @@ export function checkCommune(pack: Pack, raw: string): CommuneCheck {
     return { ok: false, problem: format(t.unknown, { name: raw }) };
   }
   if (found.kind === "found") {
-    if (!canton || found.canton === canton) return { ok: true, name: found.name };
+    if (!canton || found.canton === canton)
+      return { ok: true, name: found.name };
     return {
       ok: false,
-      problem: format(t.otherCanton, { name: found.name, canton: found.canton }),
+      problem: format(t.otherCanton, {
+        name: found.name,
+        canton: found.canton,
+      }),
     };
   }
   const inCanton = canton
