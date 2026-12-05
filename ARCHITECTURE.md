@@ -190,6 +190,22 @@ type PlanDetails = {            // pack data the board renders, rule-checked tie
   sources: Source[];                   // the sources those steps cite, pack order
 };
 
+type CommunePage = { id: string; url: string; title: string; fetched: string; sha256: string; text: string };
+type Quoted = { text: string; source_id: string; quote: string };       // quote verified against the page
+type CommuneStep = {             // generated from a commune's own pages (stage 7c)
+  id: string; commune: string; role: "from" | "to";
+  title: string; summary: string; phase: string; office: string;
+  how: "in_person" | "online" | "post" | "phone" | null;
+  deadline: Quoted | null; fee: Quoted | null; documents: Quoted[];
+  evidence: { source_id: string; quote: string }[];   // ≥ 1, all verified
+  droppedClaims: number;
+};
+type CommuneSteps = {
+  commune: string; role: "from" | "to";
+  status: "ok" | "no_site" | "blocked_by_robots" | "unreadable" | "failed";
+  site: string | null; pages: CommunePage[]; steps: CommuneStep[];
+};
+
 type PlanResult = {
   tier: "rule_checked" | "ai_drafted";
   pack: { id: string; version: string; sha256: string } | null;
@@ -206,6 +222,7 @@ type PlanEvent =
   | { type: "rules_evaluated"; evaluation: Evaluation }               // rule-checked tier only
   | { type: "layout_ready"; layout: PlanLayout; titles: Record<string, string>; details: PlanDetails | null }
   | { type: "card_explained"; card: CardText; cached: boolean }
+  | { type: "commune_steps"; commune: CommuneSteps }                  // stage 7c, 0–2 per plan
   | { type: "run_record_ready"; manifest: RunManifest }
   | { type: "error"; code: ErrorCode; message: string; stepId?: string };
 ```
@@ -268,7 +285,7 @@ sequenceDiagram
 | 7c | Commune steps | `lib/sources/` → `generate_steps` → `verifyQuotes` | For each confirmed commune (`from_municipality`, `to_municipality`): find its site (`https://www.<commune>.ch`), read the home page's links on that site, Apertus picks up to 5 relevant pages (arrival, departure, population office, dogs, vehicles), they are fetched as text snapshots (URL, time, sha256). Apertus gets them with the pack's canton-wide sources and the step's facts and returns commune steps, each claim with `source_id` + quote. The quote check runs as in 7b. A site that can't be read gives a ⚠ notice instead of steps. Fetched pages go into the run record |
 | 7b | Quote check | `verifyQuotes` | Each quote must appear verbatim in the cited source's snapshot (after Unicode NFC and whitespace collapsing only; no case folding). Failing claims are dropped, `quotes_verified=false`, `droppedClaims` counted, card flagged |
 
-**Stream events** (in order): `facts_locked` → `pack_loaded` → `rules_evaluated` → `layout_ready` (card outlines with pack titles appear) → `card_explained` × n (cards fill in) → `run_record_ready`. `error` may appear at any point; layout events already sent stay valid if explanation fails.
+**Stream events** (in order): `facts_locked` → `pack_loaded` → `rules_evaluated` → `layout_ready` (card outlines with pack titles appear) → `card_explained` × n (cards fill in), interleaved with `commune_steps` × 0–2 (one per commune, stage 7c) → `run_record_ready`. `error` may appear at any point; layout events already sent stay valid if explanation fails.
 
 **Explain granularity.** One `explain_steps` call per step with bounded concurrency (default 3), so cards fill independently and cache per step. Batching several steps per call is allowed if latency requires it.
 
