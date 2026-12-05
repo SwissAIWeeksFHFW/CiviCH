@@ -24,7 +24,7 @@ import type { ChatMessage } from "./transport";
 import { verifyQuotes } from "./verify-quotes";
 
 /** Steps kept per commune, most important first. */
-export const MAX_COMMUNE_STEPS = 4;
+export const MAX_COMMUNE_STEPS = 3;
 /** Characters of each page sent to the model (quotes are checked on all of it). */
 export const PAGE_CHARS = 12_000;
 
