@@ -2,8 +2,8 @@
   "tier": "rule_checked",
   "pack": {
     "id": "vd-moving",
-    "version": "0.1.0",
-    "sha256": "def14445d75f7070846d3e26b1395da3349a6d808da58e9b8ef5d8e4b2a41d2b"
+    "version": "0.2.0",
+    "sha256": "dbd5067f0be4fcd32f7edce06d47bb9ee86ae9da7187f7298eeab16d912b392d"
   },
   "evaluation": {
     "decisions": [
@@ -42,11 +42,25 @@
           "rule": {
             "id": "deregister_morges.applies_if",
             "expr": {
-              "==": [
+              "and": [
                 {
-                  "var": "from_municipality"
+                  "==": [
+                    {
+                      "var": "from_municipality"
+                    },
+                    "Morges"
+                  ]
                 },
-                "Morges"
+                {
+                  "!=": [
+                    {
+                      "var": "from_municipality"
+                    },
+                    {
+                      "var": "to_municipality"
+                    }
+                  ]
+                }
               ]
             }
           },
@@ -55,6 +69,12 @@
             {
               "id": "from_municipality",
               "value": "Morges",
+              "source": "user",
+              "confirmed": true
+            },
+            {
+              "id": "to_municipality",
+              "value": "Lausanne",
               "source": "user",
               "confirmed": true
             }
@@ -70,11 +90,25 @@
           "rule": {
             "id": "register_lausanne.applies_if",
             "expr": {
-              "==": [
+              "and": [
                 {
-                  "var": "to_municipality"
+                  "==": [
+                    {
+                      "var": "to_municipality"
+                    },
+                    "Lausanne"
+                  ]
                 },
-                "Lausanne"
+                {
+                  "!=": [
+                    {
+                      "var": "from_municipality"
+                    },
+                    {
+                      "var": "to_municipality"
+                    }
+                  ]
+                }
               ]
             }
           },
@@ -83,6 +117,12 @@
             {
               "id": "to_municipality",
               "value": "Lausanne",
+              "source": "user",
+              "confirmed": true
+            },
+            {
+              "id": "from_municipality",
+              "value": "Morges",
               "source": "user",
               "confirmed": true
             }
@@ -104,7 +144,10 @@
                     {
                       "var": "permit"
                     },
-                    ["B", "L"]
+                    [
+                      "B",
+                      "L"
+                    ]
                   ]
                 },
                 {
@@ -127,7 +170,9 @@
               "confirmed": true
             }
           ],
-          "missing": ["permit_expires_soon"]
+          "missing": [
+            "permit_expires_soon"
+          ]
         },
         "verification": "unverified"
       },
@@ -182,6 +227,16 @@
                     },
                     "Lausanne"
                   ]
+                },
+                {
+                  "!=": [
+                    {
+                      "var": "from_municipality"
+                    },
+                    {
+                      "var": "to_municipality"
+                    }
+                  ]
                 }
               ]
             }
@@ -197,6 +252,12 @@
             {
               "id": "to_municipality",
               "value": "Lausanne",
+              "source": "user",
+              "confirmed": true
+            },
+            {
+              "id": "from_municipality",
+              "value": "Morges",
               "source": "user",
               "confirmed": true
             }
@@ -248,12 +309,17 @@
         },
         "office": "la_poste",
         "how": "either",
-        "documents": ["Une pièce d'identité valide (en filiale)"],
+        "documents": [
+          "Une pièce d'identité valide (en filiale)"
+        ],
         "subtasks": [
           "Transmettre l'ordre au plus tard quatre jours ouvrables avant le déménagement",
           "Choisir la durée de réexpédition (6, 12 ou 18 mois)"
         ],
-        "sources": ["post-reexpedition", "chch-checklist-demenagement"]
+        "sources": [
+          "post-reexpedition",
+          "chch-checklist-demenagement"
+        ]
       },
       "health_insurer": {
         "id": "health_insurer",
@@ -266,7 +332,9 @@
           "Informer la caisse-maladie et les autres assurances",
           "Informer la banque, l'employeur, le cabinet médical et le dentiste"
         ],
-        "sources": ["chch-checklist-demenagement"]
+        "sources": [
+          "chch-checklist-demenagement"
+        ]
       },
       "deregister_morges": {
         "id": "deregister_morges",
@@ -398,7 +466,9 @@
         "subtasks": [
           "Contacter l'établissement scolaire actuel et celui de la nouvelle commune"
         ],
-        "sources": ["chch-checklist-demenagement"]
+        "sources": [
+          "chch-checklist-demenagement"
+        ]
       }
     },
     "offices": {
@@ -591,7 +661,11 @@
       {
         "id": "before_move",
         "label": "Before you move",
-        "stepIds": ["forward_mail", "health_insurer", "deregister_morges"]
+        "stepIds": [
+          "forward_mail",
+          "health_insurer",
+          "deregister_morges"
+        ]
       },
       {
         "id": "after_move",
@@ -756,11 +830,17 @@
             "value": "Morges",
             "source": "user",
             "confirmed": true
+          },
+          {
+            "id": "to_municipality",
+            "value": "Lausanne",
+            "source": "user",
+            "confirmed": true
           }
         ],
         "rule": {
           "id": "deregister_morges.applies_if",
-          "expr": "{\"==\":[{\"var\":\"from_municipality\"},\"Morges\"]}",
+          "expr": "{\"and\":[{\"==\":[{\"var\":\"from_municipality\"},\"Morges\"]},{\"!=\":[{\"var\":\"from_municipality\"},{\"var\":\"to_municipality\"}]}]}",
           "result": true
         },
         "evidence": [
@@ -799,11 +879,17 @@
             "value": "Lausanne",
             "source": "user",
             "confirmed": true
+          },
+          {
+            "id": "from_municipality",
+            "value": "Morges",
+            "source": "user",
+            "confirmed": true
           }
         ],
         "rule": {
           "id": "register_lausanne.applies_if",
-          "expr": "{\"==\":[{\"var\":\"to_municipality\"},\"Lausanne\"]}",
+          "expr": "{\"and\":[{\"==\":[{\"var\":\"to_municipality\"},\"Lausanne\"]},{\"!=\":[{\"var\":\"from_municipality\"},{\"var\":\"to_municipality\"}]}]}",
           "result": true
         },
         "evidence": [
@@ -860,7 +946,9 @@
         "conclusion": "We don't know when your B permit expires. If it must be renewed within 3 months, you register at the counter instead of online.",
         "conclusion_by": "apertus",
         "quotes_verified": true,
-        "missing": ["permit_expires_soon"]
+        "missing": [
+          "permit_expires_soon"
+        ]
       },
       "tips": [],
       "flags": {
@@ -929,11 +1017,17 @@
             "value": "Lausanne",
             "source": "user",
             "confirmed": true
+          },
+          {
+            "id": "from_municipality",
+            "value": "Morges",
+            "source": "user",
+            "confirmed": true
           }
         ],
         "rule": {
           "id": "register_dog.applies_if",
-          "expr": "{\"and\":[{\"==\":[{\"var\":\"has_dog\"},true]},{\"==\":[{\"var\":\"to_municipality\"},\"Lausanne\"]}]}",
+          "expr": "{\"and\":[{\"==\":[{\"var\":\"has_dog\"},true]},{\"==\":[{\"var\":\"to_municipality\"},\"Lausanne\"]},{\"!=\":[{\"var\":\"from_municipality\"},{\"var\":\"to_municipality\"}]}]}",
           "result": true
         },
         "evidence": [
@@ -989,8 +1083,8 @@
     ],
     "pack": {
       "id": "vd-moving",
-      "version": "0.1.0",
-      "sha256": "def14445d75f7070846d3e26b1395da3349a6d808da58e9b8ef5d8e4b2a41d2b"
+      "version": "0.2.0",
+      "sha256": "dbd5067f0be4fcd32f7edce06d47bb9ee86ae9da7187f7298eeab16d912b392d"
     },
     "sources": [
       {

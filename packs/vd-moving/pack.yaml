@@ -5,7 +5,7 @@
 # (AGENTS.md §7). Where no snapshot states a deadline or a fee, the field is
 # left out on purpose; do not fill it in from memory.
 id: vd-moving
-version: 0.1.0
+version: 0.2.0
 title: Déménager dans le canton de Vaud (Morges → Lausanne)
 anchor: move_date
 
@@ -93,7 +93,9 @@ steps:
     title: Annoncer votre départ à l'Office de la population de Morges
     phase: before_move
     applies_if:
-      "==": [{ var: from_municipality }, Morges]
+      and:
+        - "==": [{ var: from_municipality }, Morges]
+        - "!=": [{ var: from_municipality }, { var: to_municipality }]
     after: []
     # LCH art. 6: "sans délai". No day count is stated, so no deadline field.
     office: morges_office_population
@@ -117,7 +119,9 @@ steps:
     title: Annoncer votre départ au contrôle des habitants de votre commune
     phase: before_move
     applies_if:
-      "!=": [{ var: from_municipality }, Morges]
+      and:
+        - "!=": [{ var: from_municipality }, Morges]
+        - "!=": [{ var: from_municipality }, { var: to_municipality }]
     after: []
     office: old_commune_controle_habitants
     how: either
@@ -135,8 +139,12 @@ steps:
   - id: deregister_dog
     title: Désinscrire votre chien de votre ancienne commune
     phase: before_move
+    # A move within one commune keeps the dog's commune; no snapshot names a
+    # separate dog step for it, so none is added.
     applies_if:
-      "==": [{ var: has_dog }, true]
+      and:
+        - "==": [{ var: has_dog }, true]
+        - "!=": [{ var: from_municipality }, { var: to_municipality }]
     after: []
     office: old_commune_controle_habitants
     documents: []
@@ -149,7 +157,9 @@ steps:
     title: Vous inscrire au Contrôle des habitants de Lausanne
     phase: after_move
     applies_if:
-      "==": [{ var: to_municipality }, Lausanne]
+      and:
+        - "==": [{ var: to_municipality }, Lausanne]
+        - "!=": [{ var: from_municipality }, { var: to_municipality }]
     after: [deregister_morges]
     # Lausanne's own pages give 14 days; the cantonal page gives 8 days in
     # person. For Lausanne the commune's page is used (packs/README.md).
@@ -177,7 +187,9 @@ steps:
     title: Vous inscrire au contrôle des habitants de votre nouvelle commune
     phase: after_move
     applies_if:
-      "!=": [{ var: to_municipality }, Lausanne]
+      and:
+        - "!=": [{ var: to_municipality }, Lausanne]
+        - "!=": [{ var: from_municipality }, { var: to_municipality }]
     after: [deregister_other_commune]
     deadline:
       relative_to: move_date
@@ -192,6 +204,24 @@ steps:
     sources:
       [vd-changement-adresse, vd-obligation-de-se-declarer, vd-edemenagement]
 
+  - id: change_address_same_commune
+    title: Annoncer votre changement d'adresse au contrôle des habitants de votre commune
+    phase: after_move
+    # Moving within one commune: ch.ch says a change-of-address notice to the
+    # contrôle des habitants is enough, no departure and arrival. No snapshot
+    # gives a deadline or a fee for it, so neither is set.
+    applies_if:
+      "==": [{ var: from_municipality }, { var: to_municipality }]
+    after: []
+    office: same_commune_controle_habitants
+    how: either
+    documents: []
+    subtasks:
+      - Annoncer votre nouvelle adresse au contrôle des habitants de votre commune
+      - Ou l'annoncer en ligne via eDéménagement, qui fonctionne aussi pour un changement d'adresse dans la même commune
+    sources:
+      [chch-annonce-depart-arrivee, vd-changement-adresse, vd-edemenagement]
+
   - id: renew_permit
     title: Renouveler votre permis au guichet de votre nouvelle commune
     phase: after_move
@@ -199,7 +229,7 @@ steps:
       and:
         - in: [{ var: permit }, [B, L]]
         - "==": [{ var: permit_expires_soon }, true]
-    after: [register_lausanne, register_other_commune]
+    after: [register_lausanne, register_other_commune, change_address_same_commune]
     # No fee: the only fee table snapshotted is Morges's, and the renewal
     # happens in the arrival commune.
     office: new_commune_controle_habitants
@@ -219,7 +249,7 @@ steps:
     phase: after_move
     applies_if:
       "==": [{ var: has_car }, true]
-    after: [register_lausanne, register_other_commune]
+    after: [register_lausanne, register_other_commune, change_address_same_commune]
     deadline:
       relative_to: move_date
       days: 14
@@ -245,6 +275,7 @@ steps:
       and:
         - "==": [{ var: has_dog }, true]
         - "==": [{ var: to_municipality }, Lausanne]
+        - "!=": [{ var: from_municipality }, { var: to_municipality }]
     after: [register_lausanne]
     deadline:
       relative_to: move_date
@@ -303,6 +334,9 @@ offices:
     url: https://www.vd.ch/population/controle-des-habitants/changement-dadresse
   new_commune_controle_habitants:
     name: Contrôle des habitants de votre nouvelle commune
+    url: https://www.vd.ch/population/controle-des-habitants/changement-dadresse
+  same_commune_controle_habitants:
+    name: Contrôle des habitants de votre commune
     url: https://www.vd.ch/population/controle-des-habitants/changement-dadresse
   lausanne_controle_habitants:
     name: Service du contrôle des habitants de Lausanne
