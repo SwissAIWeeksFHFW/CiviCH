@@ -6,6 +6,7 @@ import type { CallTool } from "./explain-steps";
 import {
   buildGenerateMessages,
   checkSteps,
+  figureFreeSummary,
   type GenerateStepsArgs,
   type GenerateStepsLogEntry,
   type GenerateStepsOutput,
@@ -263,17 +264,14 @@ describe("generateCommuneSteps", () => {
     );
   });
 
-  it("asks for a repair when a summary states a figure", () => {
-    for (const summary of [
-      "Announce it within eight days of leaving.",
-      "Pay CHF 20 at the counter.",
-    ]) {
-      expect(
-        checkSteps({ thinking: "", steps: [step({ summary })] }, [
-          "after_move",
-        ]),
-      ).toMatch(/must not contain numbers/);
-    }
+  it("removes summary sentences that state a figure", () => {
+    expect(
+      figureFreeSummary(
+        "Announce your departure in person. Do it within eight days of leaving.",
+        "Announce your departure",
+      ),
+    ).toBe("Announce your departure in person.");
+    expect(figureFreeSummary("Pay CHF 20.", "Pay the fee")).toBe("Pay the fee");
   });
 });
 

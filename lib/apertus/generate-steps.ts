@@ -97,25 +97,28 @@ export type GenerateStepsLogEntry = {
   droppedClaims: number;
 };
 
-/**
- * The repair message for what the schema can't express: phases from the
- * plan, and no figures in the free text (a deadline or fee there would
- * escape the quote check).
- */
+/** The repair message for what the schema can't express. */
 export function checkSteps(
   out: GenerateStepsOutput,
   phases: readonly string[],
 ): string | null {
-  if (out.steps.some((s) => !phases.includes(s.phase))) {
-    return `every step's phase must be one of ${JSON.stringify(phases)}`;
-  }
-  if (out.steps.some((s) => FIGURE.test(`${s.title} ${s.summary}`))) {
-    return (
-      "titles and summaries must not contain numbers, deadlines or fees; " +
-      "put them in the deadline and fee fields with their quotes"
-    );
-  }
-  return null;
+  return out.steps.some((s) => !phases.includes(s.phase))
+    ? `every step's phase must be one of ${JSON.stringify(phases)}`
+    : null;
+}
+
+/**
+ * The summary without sentences that state a figure: a deadline or fee in
+ * free text would escape the quote check (the checked ones have their own
+ * fields). Falls back to the title when nothing is left.
+ */
+export function figureFreeSummary(summary: string, title: string): string {
+  const kept = summary
+    .split(/(?<=[.!?])\s+/)
+    .filter((sentence) => !FIGURE.test(sentence))
+    .join(" ")
+    .trim();
+  return kept || title;
 }
 
 /** A digit, or a number of days, weeks or months written out. */
@@ -179,7 +182,7 @@ export async function generateCommuneSteps(
         commune: args.commune,
         role: args.role,
         title: raw.title,
-        summary: raw.summary,
+        summary: figureFreeSummary(raw.summary, raw.title),
         phase: raw.phase,
         office: raw.office,
         how: raw.how,
