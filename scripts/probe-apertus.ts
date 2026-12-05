@@ -16,6 +16,7 @@
  * unreachable endpoint or rejected key.
  */
 import { createHash } from "node:crypto";
+import { pathToFileURL } from "node:url";
 import { crc32, deflateSync } from "node:zlib";
 import { z } from "zod";
 
@@ -29,7 +30,12 @@ const SAFE_HEADER = /^(x-ratelimit|retry-after|x-request-id)/i;
 
 // --- configuration --------------------------------------------------------
 
-if (process.env.CIVICH_MOCK === "1") {
+// Run only when executed directly, so tests can import the pure helpers.
+const IS_ENTRY =
+  process.argv[1] !== undefined &&
+  import.meta.url === pathToFileURL(process.argv[1]).href;
+
+if (IS_ENTRY && process.env.CIVICH_MOCK === "1") {
   console.log("probe skipped: mock mode (CIVICH_MOCK=1)");
   process.exit(0);
 }
@@ -37,7 +43,7 @@ if (process.env.CIVICH_MOCK === "1") {
 const missing = ["APERTUS_BASE_URL", "APERTUS_API_KEY", "APERTUS_MODEL"].filter(
   (name) => !process.env[name],
 );
-if (missing.length > 0) {
+if (IS_ENTRY && missing.length > 0) {
   console.error(`probe aborted: missing ${missing.join(", ")}`);
   process.exit(1);
 }
@@ -101,7 +107,22 @@ type CallResult = {
   chat: ChatResponse | null;
 };
 
-const latencies = new Map<Category, number[]>();
+/** Per-category latency samples (successful calls) and failed-call counts. */
+export type LatencyStats = {
+  samples: number[];
+  timeouts: number;
+  errors: number;
+};
+const latencies = new Map<Category, LatencyStats>();
+
+function latencyStats(category: Category): LatencyStats {
+  let stats = latencies.get(category);
+  if (!stats) {
+    stats = { samples: [], timeouts: 0, errors: 0 };
+    latencies.set(category, stats);
+  }
+  return stats;
+}
 let callCount = 0;
 
 function headers(): Record<string, string> {
@@ -131,6 +152,11 @@ async function request(
     text = await response.text();
   } catch (error) {
     // Status 0 = no HTTP response (timeout or network error).
+    if (category !== "other") {
+      const stats = latencyStats(category);
+      if (failureType(error) === "timeout") stats.timeouts += 1;
+      else stats.errors += 1;
+    }
     return {
       status: 0,
       ms: Math.round(performance.now() - started),
@@ -147,10 +173,10 @@ async function request(
     body = null;
   }
   const parsed = ChatResponse.safeParse(body);
-  if (response.ok && category !== "other") {
-    const list = latencies.get(category) ?? [];
-    list.push(ms);
-    latencies.set(category, list);
+  if (category !== "other") {
+    const stats = latencyStats(category);
+    if (response.ok) stats.samples.push(ms);
+    else stats.errors += 1;
   }
   return {
     status: response.status,
@@ -278,13 +304,45 @@ function fingerprint(result: CallResult): string {
   return createHash("sha256").update(payload).digest("hex").slice(0, 12);
 }
 
-function percentile(values: number[], p: number): number {
+export function percentile(values: number[], p: number): number {
   const sorted = [...values].sort((a, b) => a - b);
   const index = Math.min(
     sorted.length - 1,
     Math.ceil((p / 100) * sorted.length) - 1,
   );
   return sorted[Math.max(0, index)] ?? 0;
+}
+
+/**
+ * Row 9 verdict. Failed calls never drop out silently: a timeout (60 s,
+ * above every budget) means "over budget"; any other failed call, or a
+ * category without samples, means "incomplete".
+ */
+export function latencyVerdict(
+  budgets: readonly { stats: LatencyStats; limitMs: number }[],
+): "within budget" | "over budget" | "incomplete" {
+  if (budgets.some(({ stats }) => stats.timeouts > 0)) return "over budget";
+  if (
+    budgets.some(({ stats }) => stats.errors > 0 || stats.samples.length === 0)
+  )
+    return "incomplete";
+  return budgets.every(
+    ({ stats, limitMs }) => percentile(stats.samples, 95) < limitMs,
+  )
+    ? "within budget"
+    : "over budget";
+}
+
+/** Notes cell, e.g. "text 11 ok / 1 timeout, p95 840 ms". */
+export function latencyNote(category: string, stats: LatencyStats): string {
+  const counts = [`${stats.samples.length} ok`];
+  if (stats.timeouts > 0) counts.push(`${stats.timeouts} timeout`);
+  if (stats.errors > 0) counts.push(`${stats.errors} error`);
+  const p95 =
+    stats.samples.length > 0
+      ? `${percentile(stats.samples, 95)} ms`
+      : "no data";
+  return `${category} ${counts.join(" / ")}, p95 ${p95}`;
 }
 
 // --- synthetic test images ------------------------------------------------
@@ -756,33 +814,29 @@ async function main() {
   // 9. Latency + TTFT
   const ttftText = await timeToFirstToken(TEXT_BODY);
   const ttftTool = await timeToFirstToken(TOOL_BODY);
-  const latencyLines = [...latencies.entries()].map(
-    ([category, values]) =>
-      `${category}: n=${values.length}, p50=${percentile(values, 50)} ms, p95=${percentile(values, 95)} ms, max=${Math.max(...values)} ms`,
-  );
-  // Only successful calls are sampled; a missing category means no data,
-  // never "within budget".
-  const p95 = (c: Category) => {
-    const values = latencies.get(c) ?? [];
-    return values.length > 0 ? percentile(values, 95) : null;
-  };
+  const latencyLines = [...latencies.entries()].map(([category, stats]) => {
+    const { samples } = stats;
+    const spread =
+      samples.length > 0
+        ? `, p50=${percentile(samples, 50)} ms, max=${Math.max(...samples)} ms`
+        : "";
+    return `${latencyNote(category, stats)}${spread}`;
+  });
   const budgets: [Category, number][] = [
     ["text", 20_000],
     ["tool", 20_000],
     ["image-1024", 60_000],
   ];
-  const measured = budgets.map(([c, limit]) => [c, p95(c), limit] as const);
-  const latencyVerdict = measured.some(([, v]) => v === null)
-    ? "incomplete"
-    : measured.every(([, v, limit]) => v !== null && v < limit)
-      ? "within budget"
-      : "over budget";
-  const fmt = (v: number | null) => (v === null ? "no data" : `${v} ms`);
+  const budgeted = budgets.map(([c, limitMs]) => ({
+    category: c,
+    stats: latencyStats(c),
+    limitMs,
+  }));
   row(
     "9",
     "Latency",
-    latencyVerdict,
-    `p95 text ${fmt(p95("text"))}, tool ${fmt(p95("tool"))}, image-1024 ${fmt(p95("image-1024"))}; TTFT text ${ttftText}`,
+    latencyVerdict(budgeted),
+    `${budgeted.map(({ category, stats }) => latencyNote(category, stats)).join("; ")}; TTFT text ${ttftText}`,
   );
   detail("9. Latency", [
     ...latencyLines,
@@ -858,8 +912,10 @@ async function main() {
   );
 }
 
-main().catch((error: unknown) => {
-  const name = error instanceof Error ? error.name : "Error";
-  console.error(`probe failed: ${name}`);
-  process.exit(1);
-});
+if (IS_ENTRY) {
+  main().catch((error: unknown) => {
+    const name = error instanceof Error ? error.name : "Error";
+    console.error(`probe failed: ${name}`);
+    process.exit(1);
+  });
+}
