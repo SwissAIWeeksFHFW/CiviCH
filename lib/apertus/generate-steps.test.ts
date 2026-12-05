@@ -157,6 +157,30 @@ describe("generateCommuneSteps", () => {
     expect(s?.droppedClaims).toBe(3);
   });
 
+  it("takes details only from the pages the step's evidence cites", async () => {
+    const other = page(
+      "lausanne-web-2",
+      "Les arrivées doivent être annoncées dans les huit jours. Emolument : CHF 50.-",
+    );
+    const { callTool } = fakeModel([
+      step({
+        deadline: {
+          text: "Within 8 days",
+          source_id: "lausanne-web-2",
+          quote: "dans les huit jours",
+        },
+        fee: { text: "CHF 50", source_id: "lausanne-web-2", quote: "CHF 50.-" },
+      }),
+    ]);
+    const [s] = await generateCommuneSteps(
+      args(callTool, { pages: [page("lausanne-web-1"), other] }),
+    );
+    expect(s?.deadline).toBeNull();
+    expect(s?.fee).toBeNull();
+    expect(s?.documents).toHaveLength(1);
+    expect(s?.droppedClaims).toBe(2);
+  });
+
   it("drops a step none of whose evidence is on the page", async () => {
     const log: GenerateStepsLogEntry[] = [];
     const { callTool } = fakeModel([

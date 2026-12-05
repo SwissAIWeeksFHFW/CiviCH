@@ -5,7 +5,8 @@
 // commune, and each claim (evidence, deadline, fee, document) is checked
 // against the page it cites. A claim whose quote is not in that page is
 // dropped and counted, never fixed up; a step left without evidence is
-// dropped (non-negotiable 4).
+// dropped (non-negotiable 4); a deadline, fee or document must come from a
+// page the step's evidence cites.
 //
 // Takes its dependencies as arguments: no env, no network, tests need no key.
 import "server-only";
@@ -133,21 +134,24 @@ export async function generateCommuneSteps(
   for (const raw of value.steps) {
     if (steps.length >= MAX_COMMUNE_STEPS) break;
     const evidence = verifyQuotes(raw.evidence, snapshots);
-    const documents = verifyQuotes(raw.documents, snapshots);
-    const quoted = verifyQuotes(
-      [raw.deadline, raw.fee].filter((c) => c !== null),
-      snapshots,
-    );
-    const kept = new Set(quoted.kept);
+    const details = [raw.deadline, raw.fee].filter((c) => c !== null);
     if (evidence.kept.length === 0) {
       // Nothing on the pages shows the step applies: all its claims go.
       droppedClaims +=
-        raw.evidence.length +
-        raw.documents.length +
-        kept.size +
-        quoted.dropped.length;
+        raw.evidence.length + raw.documents.length + details.length;
       continue;
     }
+    // Deadline, fee and documents only from the pages that show this step
+    // applies: the same figure on another page may belong to another
+    // procedure (a live run quoted Morges's arrival deadline on its
+    // departure step).
+    const cited = new Set(evidence.kept.map((c) => c.source_id));
+    const ownPages = Object.fromEntries(
+      Object.entries(snapshots).filter(([id]) => cited.has(id)),
+    );
+    const documents = verifyQuotes(raw.documents, ownPages);
+    const quoted = verifyQuotes(details, ownPages);
+    const kept = new Set(quoted.kept);
     const dropped =
       evidence.dropped.length +
       documents.dropped.length +
