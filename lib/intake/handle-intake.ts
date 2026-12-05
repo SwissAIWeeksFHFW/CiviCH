@@ -194,7 +194,7 @@ function knownFacts(facts: readonly Fact[]) {
 
 /**
  * The user's messages, oldest first. The client joins the conversation with
- * newlines (lib/intake/clip.ts keeps the newest part).
+ * newlines (intake-flow.ts clips it, keeping the newest part).
  */
 function conversation(text: string): string[] {
   return text

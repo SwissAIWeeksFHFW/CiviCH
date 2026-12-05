@@ -123,7 +123,10 @@ describe("intakeReducer, live mode", () => {
     s = run(s, { type: "say", text: "I'm Italian" });
     expect(s.request).toMatchObject({
       kind: "read",
-      body: { text: "I'm Italian", answering: nationalityEn },
+      body: {
+        text: "Moving from Morges to Lausanne with my dog\nI'm Italian",
+        answering: nationalityEn,
+      },
     });
     s = reply(s, {
       proposedFacts: [
@@ -142,6 +145,19 @@ describe("intakeReducer, live mode", () => {
       confirmed: true,
     });
     expect(s.request?.kind).toBe("next");
+  });
+
+  it("sends the whole conversation and the facts with every typed answer", () => {
+    let s = run(classified, { type: "confirm" }, { type: "say", text: "hmm" });
+    s = reply(s, { proposedFacts: [], next: [children], done: false });
+    s = run(s, { type: "say", text: "two kids, and I meant Renens" });
+    expect(s.request?.kind).toBe("read");
+    expect(s.request?.body.text).toBe(
+      "Moving from Morges to Lausanne with my dog\nhmm\ntwo kids, and I meant Renens",
+    );
+    expect(s.request?.body.facts.map((f) => f.id)).toContain(
+      "from_municipality",
+    );
   });
 
   it("asks the question again when a typed answer can't be read", () => {
