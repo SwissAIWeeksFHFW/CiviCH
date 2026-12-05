@@ -39,7 +39,7 @@ describe("callTool in mock mode", () => {
           function: { name: "noop", description: "test", parameters },
         },
       ],
-      tool_choice: { type: "function", function: { name: "noop" } },
+      tool_choice: MODEL_SETTINGS.toolChoice,
       temperature: MODEL_SETTINGS.temperature,
       seed: MODEL_SETTINGS.seed,
       max_tokens: MODEL_SETTINGS.maxTokens,

@@ -61,9 +61,12 @@ PNG 64 px, PNG 1024 px, JPEG and WebP data URLs all accepted; the model named th
 `tool_choice` forced to one function, `"required"`, `"auto"` and forced with two tools defined: all returned `finish_reason=tool_calls` with arguments that parse as JSON and match the schema.
 **Consequence:** force `tool_choice` to the one tool per call, as planned; still Zod-parse the arguments with one repair retry (non-negotiable boundary rule).
 
+**Update 2026-12-05 (#159):** the same probe now fails for forced calls. Forced to one function (alone or with two tools defined), the arguments are not JSON: the provider returns its raw template, e.g. `<|tools_prefix|>[{"record_fact": {…}}]`. `"required"` is ignored (no tool call). Only `"auto"` still returns valid arguments.
+**Consequence:** `callTool` offers the one tool with `tool_choice: "auto"` (`MODEL_SETTINGS.toolChoice`). A reply without the tool call gets the existing repair retry ("You did not call the tool …"), and the arguments are still Zod-parsed.
+
 ### 5. JSON output
 
-`response_format: json_object` and `json_schema` (strict) both returned valid JSON. The *content* was wrong (it named a federal office for a Lausanne question), which is exactly why the engine and packs decide facts, not the model.
+`response_format: json_object` and `json_schema` (strict) both returned valid JSON (2026-12-04; on 2026-12-05 `json_object` was rejected with HTTP 400 and `json_schema` returned invalid JSON, see #159). The *content* was wrong (it named a federal office for a Lausanne question), which is exactly why the engine and packs decide facts, not the model.
 **Consequence:** tool calls stay the primary structured-output path; `json_schema` is a fallback.
 
 ### 6. Determinism

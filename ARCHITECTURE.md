@@ -316,7 +316,7 @@ Inside the `/api/plan` stream, errors arrive as an `error` event (the HTTP statu
 | `CIVICH_CARD_KEY` | random 32 bytes | HMAC key for card integrity (section 5); never committed |
 | `CIVICH_PROVIDER_NAME`, `CIVICH_PROVIDER_LOCATION`, `CIVICH_PROVIDER_RETENTION` *(provisional)* | — | Trust-bar and consent-sheet text; location badge hidden until verified |
 
-**Client.** OpenAI SDK with `baseURL` from env, `temperature: 0`, `seed` if the provider supports it, tool calls with `tool_choice` forced to the one tool. Endpoint capabilities (seed, thinking, latency, image limits) are recorded in `docs/apertus-endpoint.md`.
+**Client.** OpenAI SDK with `baseURL` from env, `temperature: 0`, `seed` if the provider supports it, one tool per call, offered with `tool_choice: "auto"` (forcing it broke on the provider on 2026-12-05, #159) and repaired once if the model doesn't call it. Endpoint capabilities (seed, thinking, latency, image limits) are recorded in `docs/apertus-endpoint.md`.
 
 **Tools**
 

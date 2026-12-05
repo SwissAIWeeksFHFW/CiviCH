@@ -15,6 +15,12 @@ export const MODEL_SETTINGS = {
   temperature: 0,
   seed: 42,
   maxTokens: 4096,
+  /**
+   * One tool per call, left to the model ("auto") instead of forced: since
+   * 2026-12-05 the endpoint answers forced calls with arguments that are not
+   * JSON (#159). callTool still repairs a reply without the tool call once.
+   */
+  toolChoice: "auto",
 } as const;
 
 /** Per-attempt timeouts: intake and ask are short, extract and explain long. */

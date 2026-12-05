@@ -111,7 +111,7 @@ describe("callTool", () => {
     ]);
   });
 
-  it("sends deterministic settings and forces the one tool", async () => {
+  it("sends deterministic settings and offers the one tool", async () => {
     const { apertus, requests } = setup(toolResponse(good));
     await apertus.callTool(baseCall);
     const [{ request, timeoutMs }] = requests as [(typeof requests)[number]];
@@ -120,7 +120,7 @@ describe("callTool", () => {
       model: "swiss-ai/apertus-v1.5-70b",
       temperature: 0,
       seed: 42,
-      tool_choice: { type: "function", function: { name: "record_fact" } },
+      tool_choice: "auto",
     });
     expect(request.tools).toEqual([
       {

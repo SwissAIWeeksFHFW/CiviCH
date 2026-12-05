@@ -1,8 +1,9 @@
 // Co-authored-by: Claude Code <noreply@anthropic.com>
-// callTool: one forced tool call to Apertus, its arguments parsed with the
-// tool's Zod schema (ARCHITECTURE.md section 7). If they don't parse, or the
-// caller's extra check rejects them, the model gets one repair retry with the
-// problem; a second failure is `model_output_invalid`. Transport retries
+// callTool: one tool call to Apertus, its arguments parsed with the
+// tool's Zod schema (ARCHITECTURE.md section 7). The one tool is offered
+// with tool_choice "auto" (#159). If the model doesn't call it, the arguments
+// don't parse, or the caller's extra check rejects them, the model gets one
+// repair retry with the problem; a second failure is `model_output_invalid`. Transport retries
 // (network, 429, 5xx) happen below, in the transport.
 //
 // Time: the whole call, repair and transport retries included, has one
@@ -160,7 +161,7 @@ export function createApertus(deps: {
             model: deps.model,
             messages,
             tools: [toolSpec],
-            tool_choice: { type: "function", function: { name: tool.name } },
+            tool_choice: MODEL_SETTINGS.toolChoice,
             temperature: MODEL_SETTINGS.temperature,
             seed: MODEL_SETTINGS.seed,
             max_tokens: req.maxTokens ?? MODEL_SETTINGS.maxTokens,
