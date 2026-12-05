@@ -14,6 +14,7 @@ import {
   giuliaMoveDate,
   giuliaOffices,
   giuliaPlan,
+  giuliaSources,
   giuliaSteps,
   giuliaTo,
 } from "@/components/plan/giulia-demo";
@@ -252,6 +253,7 @@ export function IntakeApp({ mock = false }: { mock?: boolean }) {
               progress={{}}
               evaluation={giuliaPlan.evaluation}
               offices={giuliaOffices}
+              sources={giuliaSources}
               anchorDate={giuliaMoveDate}
               today={localToday()}
               to={giuliaTo}

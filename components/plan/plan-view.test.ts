@@ -2,8 +2,13 @@
 import { describe, expect, it } from "vitest";
 import { PlanResultSchema } from "@/lib/schemas";
 import giuliaPlanJson from "@/fixtures/giulia-plan.json";
-import { giuliaOffices, giuliaSteps } from "./giulia-demo";
-import { buildPlanView, daysBetween, type TimelineStep } from "./plan-view";
+import { giuliaOffices, giuliaSources, giuliaSteps } from "./giulia-demo";
+import {
+  buildPlanView,
+  daysBetween,
+  sourceHost,
+  type TimelineStep,
+} from "./plan-view";
 
 const plan = PlanResultSchema.parse(giuliaPlanJson);
 const base = {
@@ -13,6 +18,7 @@ const base = {
   progress: {},
   evaluation: plan.evaluation,
   offices: giuliaOffices,
+  sources: giuliaSources,
   anchorDate: "2027-03-01",
   today: "2026-12-04",
 };
@@ -128,6 +134,67 @@ describe("buildPlanView", () => {
         reason: plan.layout.notNeeded[0]?.reason,
       },
     ]);
+  });
+});
+
+describe("expanded card and official sources (#112 part 2)", () => {
+  const steps = stepsOf(buildPlanView(base).items);
+  const step = (id: string) => steps.find((s) => s.stepId === id);
+
+  it("takes what to do, papers and how from the pack, why from the card", () => {
+    const register = step("register_lausanne");
+    const pack = giuliaSteps.register_lausanne;
+    expect(register).toMatchObject({
+      subtasks: pack?.subtasks,
+      documents: pack?.documents,
+      how: pack?.how ?? null,
+      why: plan.cards.register_lausanne?.why.conclusion,
+    });
+  });
+
+  it("links the page the card's quote comes from", () => {
+    const quoted = plan.cards.register_lausanne?.why.evidence[0]?.source_id;
+    const source = giuliaSources.find((s) => s.id === quoted);
+    expect(step("register_lausanne")?.source).toEqual({
+      title: source?.title,
+      url: source?.url,
+      host: source ? sourceHost(source.url) : undefined,
+    });
+  });
+
+  it("says 'checked' only for rule-checked steps whose quotes matched", () => {
+    expect(step("register_lausanne")?.checked).toBe(true);
+    expect(step("renew_permit")?.checked).toBe(false);
+    const noEngine = stepsOf(
+      buildPlanView({ ...base, evaluation: null }).items,
+    );
+    expect(noEngine.some((s) => s.checked)).toBe(false);
+  });
+
+  it("lists one official page per step, in step order", () => {
+    const view = buildPlanView(base);
+    expect(view.sources.map((s) => s.number)).toEqual(
+      stepsOf(view.items)
+        .filter((s) => s.source)
+        .map((s) => s.number),
+    );
+    expect(view.sources.length).toBeGreaterThan(0);
+    for (const row of view.sources) {
+      expect(row.source.url).toMatch(/^https:\/\//);
+    }
+  });
+
+  it("leaves the source out when the pack's sources are not given", () => {
+    const view = buildPlanView({ ...base, sources: undefined });
+    expect(view.sources).toEqual([]);
+    expect(stepsOf(view.items).every((s) => s.source === null)).toBe(true);
+  });
+
+  it("shortens hosts for link labels", () => {
+    expect(sourceHost("https://www.lausanne.ch/prestations")).toBe(
+      "lausanne.ch",
+    );
+    expect(sourceHost("https://post.ch/en")).toBe("post.ch");
   });
 });
 

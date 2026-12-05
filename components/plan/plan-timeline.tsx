@@ -1,8 +1,10 @@
 // Co-authored-by: Claude Code <noreply@anthropic.com>
 // The vertical timeline (Figma v2 38:236): phase headers, numbered rail,
-// moving day and, while the plan is building, a dashed placeholder. A
-// semantic ordered list in PlanLayout order; no React Flow.
+// moving day and, while the plan is building, a dashed placeholder; the
+// official sources close it (57:664). A semantic ordered list in PlanLayout
+// order; no React Flow.
 import check from "@/public/icons/check.svg";
+import link from "@/public/icons/link.svg";
 import truck from "@/public/icons/truck.svg";
 import { format } from "@/lib/i18n/format";
 import { messages } from "@/lib/i18n/messages";
@@ -11,12 +13,13 @@ import { MaskIcon } from "./mask-icon";
 import { formatLongDay, formatRange } from "./plan-format";
 import { phaseAccent } from "./plan-style";
 import type {
+  OfficialSource,
   TimelineItem,
   TimelineMovingDay,
   TimelinePhase,
   TimelineStep,
 } from "./plan-view";
-import { StepCard } from "./step-card";
+import { SourceLink, StepCard } from "./step-card";
 
 const t = messages.plan;
 
@@ -139,12 +142,74 @@ function BuildingRow() {
   );
 }
 
+/** One official page per step (Figma 57:664), after the last step. */
+function OfficialSourcesRow({
+  sources,
+}: {
+  sources: readonly OfficialSource[];
+}) {
+  return (
+    <li className="flex gap-4">
+      <Rail line={false}>
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-full border-[1.5px] border-rail bg-card">
+          <MaskIcon src={link} className="size-4" />
+        </span>
+      </Rail>
+      <section
+        aria-labelledby="official-sources-title"
+        className="flex min-w-0 flex-1 flex-col gap-3.5 rounded-panel border border-border bg-card p-6 shadow-card"
+      >
+        <p className="text-xs leading-[1.4] font-bold tracking-[0.06em] text-subtle-foreground uppercase">
+          {t.sourcesLabel}
+        </p>
+        <h3
+          id="official-sources-title"
+          className="text-lg leading-[1.4] font-semibold"
+        >
+          {t.sourcesTitle}
+        </h3>
+        <p className="text-label leading-[1.4] text-muted-foreground">
+          {t.sourcesIntro}
+        </p>
+        <div className="h-px bg-border" />
+        <ol className="flex flex-col gap-3.5">
+          {sources.map((row) => (
+            <li key={row.stepId} className="flex items-start gap-3">
+              <span className="flex size-[26px] shrink-0 items-center justify-center rounded-full bg-arrive-soft text-[13px] leading-[1.4] font-bold text-arrive-foreground">
+                <span aria-hidden="true">{row.number}</span>
+                <span className="sr-only">
+                  {format(t.stepNumber, { n: String(row.number) })}
+                </span>
+              </span>
+              <div className="flex min-w-0 flex-1 flex-col gap-0.5 leading-[1.4]">
+                <p className="text-label font-medium">{row.stepTitle}</p>
+                <p className="text-sm">
+                  <SourceLink
+                    source={row.source}
+                    label={format(t.sourceLink, {
+                      host: row.source.host,
+                      title: row.source.title,
+                    })}
+                  />
+                </p>
+              </div>
+            </li>
+          ))}
+        </ol>
+      </section>
+    </li>
+  );
+}
+
 export function PlanTimeline({
   items,
   to,
+  sources = [],
   building = false,
 }: {
   items: readonly TimelineItem[];
+  /** "Official sources" rows; the card is left out while building or empty. */
+  sources?: readonly OfficialSource[];
   /** Destination for the moving-day banner, e.g. "Lausanne". */
   to: string;
   /** Show the "more steps are on their way" placeholder. */
@@ -162,6 +227,9 @@ export function PlanTimeline({
         ),
       )}
       {building ? <BuildingRow /> : null}
+      {!building && sources.length > 0 ? (
+        <OfficialSourcesRow sources={sources} />
+      ) : null}
     </ol>
   );
 }

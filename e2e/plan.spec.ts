@@ -28,7 +28,8 @@ test("shows Giulia's plan in layout order with moving day", async ({
 
   const timeline = steps.getByRole("list", { name: "Steps, in order" });
   const rows = timeline.locator(":scope > li");
-  await expect(rows).toHaveCount(10);
+  // 2 phases, 7 steps, moving day, then the official sources card.
+  await expect(rows).toHaveCount(11);
   await expect(rows.nth(0)).toContainText("Before you move");
   await expect(rows.nth(1)).toContainText("Step 1");
   await expect(rows.nth(1)).toContainText("Next up");
@@ -103,4 +104,84 @@ test("builds the user's own plan from /api/plan after the intake (#69)", async (
   ).toBeVisible();
   await expect(steps.getByText("Before you move")).toBeVisible();
   await expect(steps.getByText(/More steps are on their way/)).toHaveCount(0);
+});
+
+test("a step card opens with its details and closes with Esc", async ({
+  page,
+}) => {
+  const steps = await finishIntake(page);
+  const toggle = steps.getByRole("button", {
+    name: "Vous inscrire au Contrôle des habitants de Lausanne",
+  });
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  const panel = page.locator(`#${await toggle.getAttribute("aria-controls")}`);
+  await expect(panel).toBeHidden();
+
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(panel).toBeVisible();
+  await expect(
+    panel.getByRole("heading", { name: "What to do" }),
+  ).toBeVisible();
+  await expect(panel).toContainText(
+    "Si votre ancienne commune utilise eDéménagement",
+  );
+  await expect(
+    panel.getByRole("heading", { name: "Have these ready" }),
+  ).toBeVisible();
+  await expect(panel).toContainText(
+    "Une copie couleur de votre pièce d'identité valable",
+  );
+  await expect(panel).toContainText("so the 14-day limit ends on 15 March");
+  await expect(panel).toContainText("Checked against the official rules");
+  const source = panel.getByRole("link", {
+    name: /Inscription à Lausanne pour une personne de nationalité UE\/AELE/,
+  });
+  await expect(source).toHaveAttribute(
+    "href",
+    "https://www.lausanne.ch/prestations/controle-des-habitants/arrivee-inscription-UE-AELE.html",
+  );
+  await expect(source).toHaveAttribute("target", "_blank");
+
+  // Esc closes it and focus stays on the card's title.
+  await source.focus();
+  await page.keyboard.press("Escape");
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(panel).toBeHidden();
+  await expect(toggle).toBeFocused();
+
+  // Enter and Space open and close it from the keyboard.
+  await page.keyboard.press("Enter");
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Space");
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+});
+
+test("an unverified step never claims it was checked", async ({ page }) => {
+  const steps = await finishIntake(page);
+  const toggle = steps.getByRole("button", {
+    name: "Renouveler votre permis au guichet de votre nouvelle commune",
+  });
+  await toggle.click();
+  const panel = page.locator(`#${await toggle.getAttribute("aria-controls")}`);
+  await expect(panel).toBeVisible();
+  await expect(panel).not.toContainText("Checked against the official rules");
+});
+
+test("the official sources card links one page per step", async ({ page }) => {
+  const steps = await finishIntake(page);
+  const card = steps.getByRole("region", {
+    name: "Check it on the official pages",
+  });
+  await expect(card).toContainText("Official sources");
+  const links = card.getByRole("link");
+  await expect(links).toHaveCount(7);
+  for (const link of await links.all()) {
+    await expect(link).toHaveAttribute("href", /^https:\/\//);
+    await expect(link).toHaveAttribute("target", "_blank");
+    await expect(link).toHaveAttribute("rel", "noopener noreferrer");
+  }
+  await expect(
+    card.getByRole("link", { name: /^lausanne\.ch · / }).first(),
+  ).toBeVisible();
 });

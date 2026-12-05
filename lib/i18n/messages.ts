@@ -226,6 +226,25 @@ export const messages = {
       unknownPack: "I don't have checked rules for this procedure.",
       retry: "Try again",
     },
+    /** Expanded card (Figma 38:863). */
+    whatToDo: "What to do",
+    haveReady: "Have these ready",
+    whyTitle: "Why you need to do this",
+    checked: "Checked against the official rules",
+    officialPage: "Official page",
+    /** Screen-reader text after an external link. */
+    newTab: "(opens in a new tab)",
+    how: {
+      online: "online",
+      in_person: "in person",
+      either: "online or in person",
+    },
+    /** "Official sources" card (Figma 57:664). */
+    sourcesLabel: "Official sources",
+    sourcesTitle: "Check it on the official pages",
+    sourcesIntro:
+      "Every step above comes from an official page. Open one to read the same information straight from the authority.",
+    sourceLink: "{host} · {title}",
   },
 } as const;
 
