@@ -46,16 +46,13 @@ export type PlanDeps = {
     role: "from" | "to",
     ctx: CommuneStepsContext,
   ): Promise<CommuneSteps>;
-<<<<<<< HEAD
   /**
    * The AI-drafted tier (lib/plan/draft-events.ts), for requests without a
    * pack. Without it such a request gets AI_DRAFTED_UNAVAILABLE.
    */
   draft?: DraftDeps;
-=======
   /** Today as YYYY-MM-DD, for the fact checks; defaults to the clock. */
   today?: string;
->>>>>>> cad0608 (fix(intake): validate facts in one shared module)
 };
 
 /** A fact in the request is not confirmed (422 `facts_unconfirmed`). */
@@ -66,9 +63,6 @@ export class FactsUnconfirmedError extends Error {
   }
 }
 
-<<<<<<< HEAD
-/** Fixed text: the server was started without the AI-drafted tier. */
-=======
 /**
  * A fact's value can't be used (400 `invalid_request`, #194): a commune
  * outside Vaud, a value of the wrong type. Carries only fact ids.
@@ -80,8 +74,7 @@ export class InvalidFactsError extends Error {
   }
 }
 
-/** Fixed text: the AI-drafted tier (#78) is not built yet. */
->>>>>>> cad0608 (fix(intake): validate facts in one shared module)
+/** Fixed text: the server was started without the AI-drafted tier. */
 export const AI_DRAFTED_UNAVAILABLE =
   "Plans for procedures without checked rules are not available yet.";
 

@@ -5,7 +5,7 @@
 
 import Image from "next/image";
 import sendIcon from "@/public/icons/send.svg";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { messages } from "@/lib/i18n/messages";
 
 type PromptInputProps = {
@@ -18,6 +18,11 @@ type PromptInputProps = {
   busy?: boolean;
   /** No answer is possible, so nothing can be sent (#134). */
   disabled?: boolean;
+  /**
+   * Focus the input whenever this changes (and is set): a question answered
+   * by typing takes focus when it appears, like the pills do (#126, #194).
+   */
+  focusKey?: string | number;
 };
 
 export function PromptInput({
@@ -27,8 +32,13 @@ export function PromptInput({
   maxLength = 1000,
   busy = false,
   disabled = false,
+  focusKey,
 }: PromptInputProps) {
   const id = useId();
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (focusKey !== undefined) input.current?.focus();
+  }, [focusKey]);
   const [text, setText] = useState("");
   const trimmed = text.trim();
 
@@ -46,6 +56,7 @@ export function PromptInput({
         {label}
       </label>
       <input
+        ref={input}
         id={id}
         value={text}
         onChange={(e) => setText(e.target.value)}
