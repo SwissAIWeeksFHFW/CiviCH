@@ -31,7 +31,12 @@ import { factChips } from "./fact-chips";
 import { FactsCard } from "./facts-card";
 import { HomeScreen, type IntakeStart } from "./home-screen";
 import { postIntake } from "./intake-api";
-import { initialIntakeState, intakeReducer, pendingAsk } from "./intake-flow";
+import {
+  initialIntakeState,
+  intakeReducer,
+  pendingAsk,
+  type IntakeAction,
+} from "./intake-flow";
 import { PromptInput } from "./prompt-input";
 import { useProfileFacts } from "./use-profile-facts";
 import { WhyPopover } from "./why-popover";
@@ -59,11 +64,33 @@ export function IntakeApp({ mock = false }: { mock?: boolean }) {
   const [startedOver, setStartedOver] = useState(false);
   // Facts live in the browser's profile store (#56): a new conversation
   // starts from them, and the chips show what the store holds.
-  const storedFacts = useProfileFacts(
+  const profile = useProfileFacts(
     state.facts,
     state.phase !== "home",
     (facts) => dispatch({ type: "factsChanged", facts }),
   );
+  const storedFacts = profile.facts;
+
+  const startAction = (
+    start: IntakeStart,
+    facts: ConfirmedFact[],
+  ): IntakeAction => ({
+    type: "startLive",
+    facts,
+    text: firstMessage(start),
+    ...(start.kind === "procedure" && { packId: start.procedure.packId }),
+    fallback: mock ? demoScript : null,
+  });
+  // A start picked before the stored facts have loaded waits for them, so
+  // no conversation begins without what the user already told us.
+  const pendingStart = useRef<IntakeStart | null>(null);
+  const { ready } = profile;
+  useEffect(() => {
+    const start = pendingStart.current;
+    if (!ready || !start) return;
+    pendingStart.current = null;
+    dispatch(startAction(start, storedFacts));
+  });
 
   // Keep the newest message in view; smooth only without reduced motion.
   useEffect(() => {
@@ -102,17 +129,10 @@ export function IntakeApp({ mock = false }: { mock?: boolean }) {
         <SiteHeader />
         <HomeScreen
           focusTitle={startedOver}
-          onStart={(start) =>
-            dispatch({
-              type: "startLive",
-              facts: storedFacts,
-              text: firstMessage(start),
-              ...(start.kind === "procedure" && {
-                packId: start.procedure.packId,
-              }),
-              fallback: mock ? demoScript : null,
-            })
-          }
+          onStart={(start) => {
+            if (ready) dispatch(startAction(start, storedFacts));
+            else pendingStart.current = start;
+          }}
         />
         <SiteFooter />
       </>

@@ -105,3 +105,71 @@ test("removing a chip forgets its facts and asks for them again", async ({
       .getByRole("listitem"),
   ).toHaveText(["1 March 2027", "C permit"]);
 });
+
+/**
+ * Makes indexedDB.open answer `ms` later, so the app's first read of the
+ * profile is still pending when the user picks a procedure.
+ */
+async function slowIndexedDb(page: Page, ms: number) {
+  await page.addInitScript((delay) => {
+    const open = IDBFactory.prototype.open;
+    IDBFactory.prototype.open = function (
+      this: IDBFactory,
+      ...args: Parameters<IDBFactory["open"]>
+    ) {
+      const proxy: Record<string, unknown> = {
+        result: undefined,
+        error: null,
+        onsuccess: null,
+        onerror: null,
+        onupgradeneeded: null,
+        onblocked: null,
+      };
+      setTimeout(() => {
+        const request = open.apply(this, args);
+        for (const type of ["success", "error", "upgradeneeded", "blocked"]) {
+          request.addEventListener(type, (event) => {
+            try {
+              proxy.result = request.result;
+            } catch {
+              // No result yet (error or blocked).
+            }
+            proxy.error = request.error;
+            const handler = proxy[`on${type}`];
+            if (typeof handler === "function") handler.call(proxy, event);
+          });
+        }
+      }, delay);
+      return proxy as unknown as IDBOpenDBRequest;
+    };
+  }, ms);
+}
+
+test("a conversation started before the stored facts load keeps them", async ({
+  page,
+}) => {
+  await answerRouteAndDate(page);
+
+  // Reload with a slow store and pick the procedure straight away (#166).
+  await slowIndexedDb(page, 1500);
+  await page.reload();
+  const chat = await pickMoving(page);
+  const facts = chat.getByRole("region", { name: "What I know about you" });
+
+  // The conversation waits for the stored facts: nothing is asked again.
+  await expect(facts.getByRole("listitem")).toHaveText([
+    "Morges → Lausanne",
+    "1 March 2027",
+  ]);
+  await chat.getByRole("button", { name: /C permit/ }).click();
+  await expect(
+    chat.getByLabel("Which commune are you moving from?"),
+  ).toHaveCount(0);
+
+  // The first answer adds to the store and deletes nothing.
+  await expect(facts.getByRole("listitem")).toHaveText([
+    "Morges → Lausanne",
+    "1 March 2027",
+    "C permit",
+  ]);
+});
