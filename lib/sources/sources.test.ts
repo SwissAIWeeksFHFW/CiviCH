@@ -294,6 +294,57 @@ describe("rankLinks", () => {
       "/chiens",
     ]);
   });
+
+  const people = [
+    l(
+      "/depart-de-morges--suissesses",
+      "Départ de Morges - Suissesses et Suisses",
+    ),
+    l(
+      "/depart-de-morges--etrangeres",
+      "Départ de Morges - Etrangères et Etrangers",
+    ),
+    l(
+      "/arrivee-a-morges--etrangeres",
+      "Arrivée à Morges - Etrangères et Etrangers",
+    ),
+    l("/demenagement-dans-morges", "Déménagement dans Morges"),
+    l("/renouvellement-de-permis-b", "Renouvellement de permis B"),
+  ];
+
+  it("ranks the pages for leaving first when the commune is left", () => {
+    const ranked = rankLinks(people, { role: "from", foreign: true });
+    expect(ranked[0]?.url.pathname).toBe("/depart-de-morges--etrangeres");
+    expect(ranked.map((x) => x.url.pathname)).not.toContain(
+      "/arrivee-a-morges--etrangeres",
+    );
+  });
+
+  it("ranks the pages for arriving first when the commune is the new home", () => {
+    const ranked = rankLinks(people, { role: "to", foreign: true });
+    expect(ranked[0]?.url.pathname).toBe("/arrivee-a-morges--etrangeres");
+    expect(ranked.map((x) => x.url.pathname)).not.toContain(
+      "/depart-de-morges--etrangeres",
+    );
+  });
+
+  it("prefers the page for the user's nationality group", () => {
+    const swiss = rankLinks(people, { role: "from", foreign: false });
+    expect(swiss[0]?.url.pathname).toBe("/depart-de-morges--suissesses");
+  });
+
+  it("leaves out permit renewals, students and logins", () => {
+    expect(
+      rankLinks(
+        [
+          l("/renouvellement-permis-b", "Renouvellement du permis B"),
+          l("/etudiants-formalite-sejour", "Etudiant·e·s: annonce d'arrivée"),
+          l("/iam-ui-fusion/logout", "Déconnexion"),
+        ],
+        { role: "to", foreign: true },
+      ),
+    ).toEqual([]);
+  });
 });
 
 describe("parseRobots", () => {
