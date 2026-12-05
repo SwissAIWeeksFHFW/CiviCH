@@ -3,7 +3,7 @@
  * Walk Giulia's intake against a running dev server (#44).
  *
  * Posts the scripted demo turns to /api/intake: her opening sentence
- * (classify_request), two answers typed into the chat (record_fact) and
+ * (classify_request), answers typed into the chat (record_fact) and
  * widget answers for the rest, confirming every proposal, until the server
  * says `done`. Synthetic persona only: no real personal data.
  *
@@ -24,10 +24,12 @@ import { z } from "zod";
 const GIULIA_SENTENCE =
   "I'm moving from Morges to Lausanne on 1 March with my dog, a B permit and a car";
 
-/** Answers typed into the chat: each one is a record_fact call. */
+/**
+ * Answers typed into the chat: each one is a record_fact call. Nationality
+ * is not asked while no vd-moving rule reads it (#147).
+ */
 const TYPED: Record<string, string> = {
   has_children: "No, no children",
-  nationality: "I'm Italian",
 };
 
 /** Answers picked from a widget: no model call. */
@@ -36,13 +38,13 @@ const WIDGET: Record<string, { label: string; value: string | boolean }> = {
   permit_expires_soon: { label: "No", value: false },
 };
 
-/** Expected outcome for Giulia (fixtures/giulia-plan.json). */
+/** Expected outcome for Giulia (fixtures/giulia-plan.json), as asked. */
 const EXPECTED: Record<string, string | boolean> = {
   from_municipality: "Morges",
   to_municipality: "Lausanne",
   move_date: "2027-03-01",
   permit: "B",
-  nationality: "IT",
+  permit_expires_soon: false,
   has_car: true,
   has_dog: true,
   has_children: false,

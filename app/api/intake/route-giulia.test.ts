@@ -45,7 +45,7 @@ const stated = [
   confirmed("has_dog", true),
 ];
 
-const question = (factId: string, type: "boolean" | "text") => ({
+const question = (factId: string, type: "boolean") => ({
   factId,
   text: `${factId}?`,
   why: "because",
@@ -73,18 +73,6 @@ describe("Giulia's intake in mock mode", () => {
     });
     expect(res.proposedFacts).toEqual([
       { id: "has_children", value: false, source: "user", confirmed: false },
-    ]);
-  });
-
-  it("reads a typed nationality", async () => {
-    const res = await post({
-      text: "I'm Italian",
-      packId: "vd-moving",
-      facts: [...stated, confirmed("has_children", false)],
-      answering: question("nationality", "text"),
-    });
-    expect(res.proposedFacts).toEqual([
-      { id: "nationality", value: "IT", source: "user", confirmed: false },
     ]);
   });
 });

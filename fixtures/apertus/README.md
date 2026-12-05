@@ -16,9 +16,9 @@ A changed prompt, tool schema, fact or setting changes the hash, so the old reco
 
 ### Giulia's intake
 
-`pnpm intake:giulia [url]` (default `http://localhost:3000`) posts the scripted intake turns to `/api/intake`: her opening sentence (`classify_request`), two answers typed into the chat (`record_fact`: children, nationality) and widget answers for the rest, until the intake is done. It prints fact ids only.
+`pnpm intake:giulia [url]` (default `http://localhost:3000`) posts the scripted intake turns to `/api/intake`: her opening sentence (`classify_request`), an answer typed into the chat (`record_fact`: children) and widget answers for the rest, until the intake is done. It prints fact ids only.
 
-- Against a server started with `CIVICH_RECORD=1`, it records those three calls.
+- Against a server started with `CIVICH_RECORD=1`, it records those two calls.
 - Against a server started with `CIVICH_MOCK=1`, it checks they still replay. `app/api/intake/route-giulia.test.ts` checks the same in `pnpm test`.
 
 The classification prompt lists the facts of **every** pack in `packs/`, so changing any pack's facts or title (not only `vd-moving`) makes the `classify_request` recording stale. Re-record it in the same PR:
