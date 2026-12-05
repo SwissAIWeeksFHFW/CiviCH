@@ -20,13 +20,15 @@ CiviCH turns a citizen's situation ("I'm moving from Morges to Lausanne with my 
 | Which questions to ask | Rules engine (`nextQuestions`), code | Deterministic |
 | Which steps apply, order, parallelism, deadlines | Rules engine (`evaluate`, `layout`) over the pack + confirmed facts | **Exactly reproducible**: same facts + same pack → same plan |
 | Personal text on each card, follow-up answers | Apertus at temperature 0, whole pack + snapshots in context | **Nearly reproducible**: replay reports text similarity honestly |
+| Commune-specific steps (arrival and departure rules of the two communes) | Apertus (`generate_steps`) from the communes' official pages, fetched live (`lib/sources/`) | **Replayable from the run record**, which keeps the fetched text, its hashes and the model's answer; a live re-run reports when a page changed |
 | That quotes are real | Verbatim quote check, code | Deterministic |
 
-**Two tiers.**
+**Tiers.**
 - **Rule-checked:** a procedure pack exists (demo: `vd-moving`, `marriage`). Structure comes from code.
+- **Generated from the commune's official pages:** next to the rule-checked steps, Apertus adds the steps specific to the two communes, written from their own pages fetched for this plan. Badged *✎ Generated from {commune}'s official pages · quotes verified*. Every claim (office, deadline, fee, document) carries a verbatim quote that code verifies; a claim without one is dropped and the step is flagged ⚠ Unverified.
 - **AI-drafted:** no pack (demo: citizenship). Apertus drafts the plan with `draft_plan` using the same card format. Every card is badged *✎ AI-drafted · not rule-checked* and names the office to confirm with. Structure is *not* reproducible in this tier.
 
-Apertus can never add, remove or reorder steps in the rule-checked tier. It only writes text.
+Apertus can never add, remove or reorder the rule-checked steps; it writes their text. It may add commune steps only from pages fetched for this plan, with verified quotes (stage 7c).
 
 ## 2. System context
 
@@ -263,6 +265,7 @@ sequenceDiagram
 | 5 | Decide steps | `evaluate(pack, facts)` | Each step's `applies_if` is evaluated with three-valued logic: true → included, false → excluded (reason in "Not needed for you"), missing fact that matters → undecidable (⚠ Unverified, "ask {office}"). The trace records the rule and the facts used |
 | 6 | Arrange | `layout(pack, evaluation, facts)` → `layoutSteps` | `layout` builds a `LayoutInput` from the pack's phases and anchor plus the non-excluded steps, then calls `layoutSteps`: topological sort of `after` edges (ties broken by input order) → each step in its phase column → `lane` = depth among same-phase predecessors, steps at the same depth stack as parallel rows → `deadline` relative to the anchor fact becomes an ISO date (null if the anchor is unknown). **Phase rule:** a step's `after` predecessors must be in the same or an earlier phase; cycles or violations are pack validation errors |
 | 7 | Write text | `/api/plan`, `explain_steps` | Per included **or undecidable** step, the model gets the step's *explain input* (below) + the **entire pack and all snapshots** (no retrieval; fits in 262k tokens). Returns summary, conclusion, tips, each with `source_id` + quote. For undecidable steps the text explains what is missing and which office to ask (`Justification.missing`, `rule.result: null`), so the ⚠ Unverified drawer is never empty. The server merges the engine trace (facts, rule) with the model's evidence and conclusion into the `Justification` |
+| 7c | Commune steps | `lib/sources/` → `generate_steps` → `verifyQuotes` | For each confirmed commune (`from_municipality`, `to_municipality`): find its site (`https://www.<commune>.ch`), read the home page's links on that site, Apertus picks up to 5 relevant pages (arrival, departure, population office, dogs, vehicles), they are fetched as text snapshots (URL, time, sha256). Apertus gets them with the pack's canton-wide sources and the step's facts and returns commune steps, each claim with `source_id` + quote. The quote check runs as in 7b. A site that can't be read gives a ⚠ notice instead of steps. Fetched pages go into the run record |
 | 7b | Quote check | `verifyQuotes` | Each quote must appear verbatim in the cited source's snapshot (after Unicode NFC and whitespace collapsing only; no case folding). Failing claims are dropped, `quotes_verified=false`, `droppedClaims` counted, card flagged |
 
 **Stream events** (in order): `facts_locked` → `pack_loaded` → `rules_evaluated` → `layout_ready` (card outlines with pack titles appear) → `card_explained` × n (cards fill in) → `run_record_ready`. `error` may appear at any point; layout events already sent stay valid if explanation fails.
@@ -425,9 +428,12 @@ type RunManifest = {
 - **Secrets:** `APERTUS_API_KEY` and `CIVICH_CARD_KEY` only in server env; the client bundle is checked to contain no `APERTUS_*` or `CIVICH_CARD_KEY` values.
 - **CSP**, set per request by `middleware.ts` with a fresh nonce (Next.js reads it and applies it to its own inline bootstrap scripts; this makes pages dynamically rendered, which is fine since there is no static content worth caching): `default-src 'self'; script-src 'self' 'nonce-{n}' 'strict-dynamic'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' blob: data:; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'`. `'unsafe-inline'` for styles is a deliberate trade-off: React Flow and Next set inline `style` attributes, which nonces can't cover; style injection can't run code, and `connect-src`/`img-src 'self'` limit what it could leak. No third-party scripts. The browser can only reach our own origin. An e2e test loads every page with the CSP enabled and fails on any violation report.
 - **Input validation:** every route parses with Zod; strict size limits on text, fact counts and images; only allowed MIME types; pack ids must match an existing directory (no path traversal).
+- **Live fetching of commune pages (`lib/sources/`):** the server fetches only `https` URLs on `.ch` hosts derived from a confirmed commune name, and checks every resolved IP at connect time (no private, loopback, link-local or reserved ranges, so DNS rebinding can't reach internal hosts). Redirects stay on the commune's site (max 3). Limits: 10 s and 2 MB per page, 6 pages per commune. robots.txt is respected and the user agent names CiviCH. Requests carry no user data; logs carry no URLs or commune names (they reveal where someone moves). Fetched pages are public and cached in memory per URL. Mock mode replays recorded pages from `fixtures/web/`.
 - **Threats:**
   - *Prompt injection via documents or source pages:* untrusted content is delimited; tools are forced and schema-constrained; `extract_fields` can only return the doc type's fields, which the user confirms; `explain_steps` can only write text for the requested step ids; in the rule-checked tier the model can't change the plan's structure at all.
   - *Fake or altered quotes:* the verbatim check against hashed snapshots drops them and flags the card.
+  - *Server-side request forgery via a commune name:* see live fetching above; the name only ever becomes a `www.<slug>.ch` host, and every connection's IP is checked.
+  - *A commune page that tries to steer the model:* fetched text is delimited data like any snapshot; it can only produce commune steps whose claims quote it, never change the rule-checked steps.
   - *Overclaiming trust:* every trust-bar and consent claim (provider, location, retention) comes from config or the run record, never hard-coded; the 🇨🇭 badge only shows once the provider's location is verified.
 
 ## 11. Client state and UI architecture
