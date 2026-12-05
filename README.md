@@ -1,12 +1,12 @@
 <!-- Co-authored-by: Claude Code <noreply@anthropic.com> -->
 
 # CiviCH 🇨🇭
-<img width="2048" height="2048" alt="civich_logo" src="https://github.com/user-attachments/assets/d3eecc3a-c3bf-46fe-91e2-f00830a246ad" />
+<img width="1024" height="1024" alt="civich_logo" src="https://github.com/user-attachments/assets/d3eecc3a-c3bf-46fe-91e2-f00830a246ad" />
 
 
 **Swiss paperwork, explained by an AI you can check.**
 
-Describe your procedure in your own words, _"I got my first job in Switzerland. What paperwork do I need?"_, and CiviCH asks only what it still needs, then builds your plan: every office, in order, with deadlines, fees and documents. Each step is backed by a quote from an official page, checked word for word by code.
+Describe your procedure in your own words, _"I just bought a car, how do I register it?"_, and CiviCH asks only what it still needs, then builds your plan: every office, in order, with deadlines, fees and documents. Each step is backed by a quote from an official page, checked word for word by code.
 
 Built in 23 hours for the Swiss AI Weeks hackathon on **Apertus**, the fully open Swiss language model.
 
@@ -46,9 +46,9 @@ For live mode you only need to fill in 4 fields, from the team password manager:
 
 | Variable | What it is |
 | --- | --- |
-| `APERTUS_BASE_URL` | Endpoint of the hosted Apertus API |
-| `APERTUS_API_KEY` | The secret key (server only) |
-| `APERTUS_MODEL` | The pinned model id |
+| `APERTUS_BASE_URL` | Endpoint of the hosted Apertus API (https://api.publicai.co/v1)|
+| `APERTUS_API_KEY` | The API secret key |
+| `APERTUS_MODEL` | The pinned model id (swiss-ai/apertus-v1.5-70b)  |
 | `CIVICH_CARD_KEY` | Any random secret of 32+ characters: `openssl rand -hex 32` |
 
 Or run offline in mock mode, which replays recorded responses and needs no key:
@@ -72,18 +72,3 @@ For end-to-end tests, download the browser once:
 ```bash
 pnpm exec playwright install chromium
 ```
-
-## Commands
-
-| Command             | What it does                                         |
-| ------------------- | ---------------------------------------------------- |
-| `pnpm dev`          | Next.js dev server                                   |
-| `pnpm build`        | Production build                                     |
-| `pnpm lint`         | ESLint                                               |
-| `pnpm typecheck`    | Generate Next.js route types, then `tsc --noEmit`    |
-| `pnpm test`         | Vitest (unit, schema, engine), `*.test.ts(x)` files  |
-| `pnpm e2e`          | Playwright tests in `e2e/` (starts the dev server)   |
-| `pnpm format`       | Prettier, writes changes                             |
-| `pnpm format:check` | Prettier, check only                                 |
-
-Before every push: `pnpm lint && pnpm typecheck && pnpm test`.
