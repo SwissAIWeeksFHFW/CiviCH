@@ -523,7 +523,7 @@ describe("handleIntake: AI-drafted tier (scope_task)", () => {
       why: "A birth abroad is declared through the Swiss representation.",
     };
     const tools = fakeTools({
-      record_fact: { factId: "born_abroad", value: true },
+      record_fact: { facts: [{ id: "born_abroad", value: true }] },
     });
     const res = await handleIntake(
       { text: "yes, in Paris", facts: [], packId: null, answering: question },
