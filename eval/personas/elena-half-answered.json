@@ -1,0 +1,72 @@
+{
+  "id": "elena-half-answered",
+  "title": "Elena, Romanian with a B permit, moves Morges → Lausanne, but says she doesn't know whether her permit expires soon",
+  "pack": "vd-moving",
+  "covers": "The three ways a fact can fail to answer its question, one per fact, so a change to any branch of the engine's isAnswered fails this persona: permit_expires_soon is confirmed with a null value (\"I don't know\"), has_children is a model proposal the user never confirmed (non-negotiable 3), and has_car is simply absent. All three must leave their step undecidable rather than drop it (non-negotiable 8).",
+  "facts": [
+    {
+      "id": "from_municipality",
+      "value": "Morges",
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "to_municipality",
+      "value": "Lausanne",
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "move_date",
+      "value": "2027-03-01",
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "nationality",
+      "value": "roumaine",
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "permit",
+      "value": "B",
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "permit_expires_soon",
+      "value": null,
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "has_dog",
+      "value": false,
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "has_children",
+      "value": true,
+      "source": "document",
+      "confirmed": false
+    }
+  ],
+  "expected": {
+    "included": [
+      "forward_mail",
+      "notify_utilities",
+      "deregister_morges",
+      "register_lausanne",
+      "health_insurer"
+    ],
+    "excluded": [
+      "deregister_other_commune",
+      "deregister_dog",
+      "register_other_commune",
+      "register_dog"
+    ],
+    "undecidable": ["renew_permit", "enrol_school", "update_vehicle"]
+  }
+}

@@ -1,0 +1,54 @@
+{
+  "id": "noemie-samir-vaud",
+  "title": "Noémie (Swiss) marries Samir (B permit, already in Vaud) in Lausanne and they take a common surname",
+  "pack": "vd-marriage",
+  "covers": "The marriage pack's main path: the appointment chain plus the documents to redo, with no pre-reservation because only one fiancé is Swiss.",
+  "facts": [
+    {
+      "id": "wedding_date",
+      "value": "2027-06-12",
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "wedding_canton",
+      "value": "vaud",
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "both_swiss",
+      "value": false,
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "fiance_abroad_non_eu",
+      "value": false,
+      "source": "user",
+      "confirmed": true
+    },
+    {
+      "id": "common_surname",
+      "value": true,
+      "source": "user",
+      "confirmed": true
+    }
+  ],
+  "expected": {
+    "included": [
+      "open_ppm",
+      "close_ppm",
+      "celebrate_in_vaud",
+      "notify_after_marriage",
+      "update_documents"
+    ],
+    "excluded": [
+      "pre_reserve_date",
+      "authorise_other_canton",
+      "residence_permit_for_marriage",
+      "celebrate_other_canton"
+    ],
+    "undecidable": []
+  }
+}
