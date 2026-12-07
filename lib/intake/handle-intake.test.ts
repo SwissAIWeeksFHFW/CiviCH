@@ -108,10 +108,6 @@ const giuliaClassified = {
     { id: "permit", value: "B" },
     { id: "has_car", value: true },
   ],
-  communes: [
-    { factId: "from_municipality", name: "Morges", canton: "VD", exists: true },
-    { factId: "to_municipality", name: "Lausanne", canton: "VD", exists: true },
-  ],
   restatement:
     "You're moving from Morges to Lausanne on 1 March 2027 with your dog, your car and a B permit. Is that right?",
 };
@@ -203,12 +199,123 @@ describe("handleIntake: first turn (classify_request)", () => {
     expect(res.next.map((q) => q.factId)).toContain("permit");
   });
 
-  it("does not propose facts the user already answered", async () => {
+  it("does not propose facts the user already confirmed", async () => {
+    const { res } = await run(
+      { text: giulia, facts: [confirmed("has_dog", true)] },
+      giuliaClassified,
+    );
+    expect(res.proposedFacts.map((f) => f.id)).not.toContain("has_dog");
+  });
+
+  it("proposes a value that changes a confirmed fact", async () => {
     const { res } = await run(
       { text: giulia, facts: [confirmed("has_dog", false)] },
       giuliaClassified,
     );
-    expect(res.proposedFacts.map((f) => f.id)).not.toContain("has_dog");
+    expect(res.proposedFacts.find((f) => f.id === "has_dog")?.value).toBe(true);
+  });
+
+  it("takes a correction from a later message (Versoix → gland)", async () => {
+    const { res, calls } = await run(
+      {
+        text: "Im moving to Versoix from montreux\nI meant to gland",
+        facts: [],
+      },
+      {
+        ...giuliaClassified,
+        facts: [
+          { id: "from_municipality", value: "montreux" },
+          { id: "to_municipality", value: "gland" },
+        ],
+      },
+    );
+    expect(res.proposedFacts.map((f) => [f.id, f.value])).toEqual([
+      ["from_municipality", "Montreux"],
+      ["to_municipality", "Gland"],
+    ]);
+    expect(res.clarify).toBeUndefined();
+    // The model sees every message, oldest first.
+    expect(calls[0]?.messages[1]?.content).toContain(
+      JSON.stringify([
+        "Im moving to Versoix from montreux",
+        "I meant to gland",
+      ]),
+    );
+  });
+
+  it("walks Versoix → gland across turns without re-asking Montreux (#195)", async () => {
+    // Turn 1: Versoix is in GE, so only Montreux is proposed.
+    const first = await run(
+      { text: "Im moving to Versoix from montreux", facts: [] },
+      {
+        ...giuliaClassified,
+        facts: [
+          { id: "from_municipality", value: "montreux" },
+          { id: "to_municipality", value: "Versoix" },
+        ],
+      },
+    );
+    expect(first.res.proposedFacts.map((f) => [f.id, f.value])).toEqual([
+      ["from_municipality", "Montreux"],
+    ]);
+    expect(first.res.clarify).toMatch(/Versoix is in canton GE/);
+    expect(first.res.clarify).not.toMatch(/Montreux/);
+
+    // The user ticks Montreux, then corrects the destination.
+    const facts = first.res.proposedFacts.map((f) => ({
+      ...f,
+      confirmed: true,
+    }));
+    const second = await run(
+      { text: "Im moving to Versoix from montreux\nI meant to gland", facts },
+      {
+        ...giuliaClassified,
+        facts: [
+          { id: "from_municipality", value: "Montreux" },
+          { id: "to_municipality", value: "gland" },
+        ],
+      },
+    );
+    // The model sees what is already confirmed, and only the change comes back.
+    expect(second.calls[0]?.messages[1]?.content).toContain("Montreux");
+    expect(second.res.proposedFacts.map((f) => [f.id, f.value])).toEqual([
+      ["to_municipality", "Gland"],
+    ]);
+    expect(second.res.clarify).toBeUndefined();
+    const asked = second.res.next.map((q) => q.factId);
+    expect(asked).not.toContain("from_municipality");
+    expect(asked).not.toContain("to_municipality");
+  });
+
+  it("leaves a commune in another canton out and says why (code's words)", async () => {
+    const { res } = await run(
+      { text: "Im moving to Versoix from montreux", facts: [] },
+      {
+        ...giuliaClassified,
+        facts: [
+          { id: "from_municipality", value: "montreux" },
+          { id: "to_municipality", value: "Versoix" },
+        ],
+      },
+    );
+    expect(res.proposedFacts.map((f) => f.id)).toEqual(["from_municipality"]);
+    expect(res.clarify).toMatch(/Versoix is in canton GE/);
+    expect(res.next.map((q) => q.factId)).toContain("to_municipality");
+  });
+
+  it("explains a classified destination in canton Fribourg", async () => {
+    const { res } = await run(
+      { text: "Moving from Morges to Fribourg", facts: [] },
+      {
+        ...giuliaClassified,
+        facts: [
+          { id: "from_municipality", value: "Morges" },
+          { id: "to_municipality", value: "Fribourg" },
+        ],
+      },
+    );
+    expect(res.proposedFacts.map((f) => f.id)).toEqual(["from_municipality"]);
+    expect(res.clarify).toMatch(/Fribourg is in canton FR/);
   });
 
   it("asks one clarifying question when unsure", async () => {
@@ -416,7 +523,7 @@ describe("handleIntake: AI-drafted tier (scope_task)", () => {
       why: "A birth abroad is declared through the Swiss representation.",
     };
     const tools = fakeTools({
-      record_fact: { factId: "born_abroad", value: true },
+      record_fact: { facts: [{ id: "born_abroad", value: true }] },
     });
     const res = await handleIntake(
       { text: "yes, in Paris", facts: [], packId: null, answering: question },
@@ -439,6 +546,10 @@ describe("handleIntake: answers", () => {
     text: "Des enfants scolarisés déménagent-ils avec vous ?",
     why: "Les enfants qui vont à l'école ont des démarches à faire.",
   };
+  const known = giuliaClassified.facts.map(({ id, value }) => ({
+    id,
+    value: id === "move_date" ? "2027-03-01" : value,
+  }));
 
   it("takes a widget answer without calling the model", async () => {
     const { res, callTool } = await run(
@@ -473,37 +584,76 @@ describe("handleIntake: answers", () => {
   it('maps a typed "yes I have kids" to a proposed has_children: true', async () => {
     const { res, calls } = await run(
       { ...base, text: "yes, two kids", answering: hasChildren },
-      { factId: "has_children", value: true },
+      { facts: [...known, { id: "has_children", value: true }] },
     );
     expect(calls[0]?.tool.name).toBe("record_fact");
     expect(res.proposedFacts).toEqual([
       { id: "has_children", value: true, source: "user", confirmed: false },
     ]);
     expect(res.next.map((q) => q.factId)).toEqual(["permit_expires_soon"]);
-  });
-
-  it("only records the fact that was asked", async () => {
-    await expect(
-      run(
-        { ...base, text: "I have a cat", answering: hasChildren },
-        { factId: "has_dog", value: false },
-      ),
-    ).rejects.toThrow(/factId must be "has_children"/);
+    // The model is given the facts already known.
+    expect(calls[0]?.messages[1]?.content).toContain(
+      '{"id":"from_municipality","value":"Morges"}',
+    );
   });
 
   it("leaves the question open when the answer doesn't answer it", async () => {
     const { res } = await run(
       { ...base, text: "not sure", answering: hasChildren },
-      {
-        factId: "has_children",
-        value: null,
-        clarify: "No problem if you're not sure yet.",
-      },
+      { facts: known, clarify: "No problem if you're not sure yet." },
     );
     expect(res.clarify).toBe("No problem if you're not sure yet.");
     expect(res.proposedFacts).toEqual([]);
     expect(res.next[0]?.factId).toBe("permit_expires_soon");
     expect(res.next.map((q) => q.factId)).toContain("has_children");
+  });
+
+  it("takes a correction of an earlier fact along with the answer", async () => {
+    const { res } = await run(
+      {
+        ...base,
+        text: "moving to Lausanne\nno kids, and I meant to gland",
+        answering: hasChildren,
+      },
+      {
+        facts: [
+          ...known.filter((f) => f.id !== "to_municipality"),
+          { id: "to_municipality", value: "gland" },
+          { id: "has_children", value: false },
+        ],
+      },
+    );
+    expect(res.proposedFacts.map((f) => [f.id, f.value])).toEqual([
+      ["to_municipality", "Gland"],
+      ["has_children", false],
+    ]);
+  });
+
+  it("proposes a changed fact even when the question stays open", async () => {
+    const { res } = await run(
+      { ...base, text: "actually I gave my dog away", answering: hasChildren },
+      {
+        facts: [
+          ...known.filter((f) => f.id !== "has_dog"),
+          { id: "has_dog", value: false },
+        ],
+        clarify: "Noted. Are school-age children moving with you?",
+      },
+    );
+    expect(res.proposedFacts.map((f) => [f.id, f.value])).toEqual([
+      ["has_dog", false],
+    ]);
+    expect(res.clarify).toMatch(/children/);
+    expect(res.next.map((q) => q.factId)).toContain("has_children");
+  });
+
+  it("rejects an answer of the wrong type for the question", async () => {
+    await expect(
+      run(
+        { ...base, text: "two", answering: hasChildren },
+        { facts: [{ id: "has_children", value: "two" }] },
+      ),
+    ).rejects.toThrow(/check failed/);
   });
 
   it("answers the AI-drafted tier with nothing to ask", async () => {
@@ -521,10 +671,14 @@ describe("handleIntake: answers", () => {
   });
 });
 
-describe("handleIntake: Apertus reasons and looks up communes", () => {
+describe("handleIntake: code checks communes against the register", () => {
   const facts = [
     confirmed("from_municipality", "Morges"),
     confirmed("move_date", "2027-03-01"),
+  ];
+  const known = [
+    { id: "from_municipality", value: "Morges" },
+    { id: "move_date", value: "2027-03-01" },
   ];
   const toQuestion = {
     factId: "to_municipality",
@@ -538,20 +692,16 @@ describe("handleIntake: Apertus reasons and looks up communes", () => {
     text,
     answering: toQuestion,
   });
+  const says = (to: string) => ({
+    facts: [...known, { id: "to_municipality", value: to }],
+  });
 
   it("never proposes a commune in another canton, and says why", async () => {
-    const { res, calls } = await run(
-      answer("I'm thinking of going to Fribourg"),
-      {
-        factId: "to_municipality",
-        value: null,
-        commune: { name: "Fribourg", canton: "FR", exists: true },
-        clarify:
-          "Fribourg is in the canton of Fribourg, not Vaud. I can only help with moves within Vaud.",
-      },
-    );
+    const { res, calls } = await run(answer("Fribourg"), says("Fribourg"));
     expect(res.proposedFacts).toEqual([]);
-    expect(res.clarify).toMatch(/canton of Fribourg/);
+    expect(res.clarify).toBe(
+      "Fribourg is in canton FR, and this version of CiviCH only supports moves within Vaud. Do you want to continue with a move within Vaud?",
+    );
     expect(res.next.map((q) => q.factId)).toContain("to_municipality");
     // The model is told which canton the procedure is in.
     expect(JSON.stringify(calls[0]?.messages)).toContain(
@@ -559,126 +709,68 @@ describe("handleIntake: Apertus reasons and looks up communes", () => {
     );
   });
 
-  it("drops another canton's commune even if the model proposes it", async () => {
-    const { res } = await run(answer("Fribourg"), {
-      factId: "to_municipality",
-      value: "Fribourg",
-      commune: { name: "Fribourg", canton: "FR", exists: true },
-      clarify: "Fribourg is not in Vaud.",
-    });
-    expect(res.proposedFacts).toEqual([]);
-    expect(res.clarify).toBe("Fribourg is not in Vaud.");
-  });
-
-  it("asks for an explanation when it would drop a commune silently", async () => {
-    await expect(
-      run(answer("Fribourg"), {
-        factId: "to_municipality",
-        value: "Fribourg",
-        commune: { name: "Fribourg", canton: "FR", exists: true },
-      }),
-    ).rejects.toThrow(/explain in clarify/);
-  });
-
-  it("refuses a commune that does not exist", async () => {
+  it("replaces the model's reply with code's for an unknown commune", async () => {
     const { res } = await run(answer("Atlantis"), {
-      factId: "to_municipality",
-      value: null,
-      commune: { name: "Atlantis", canton: "VD", exists: false },
-      clarify: "I don't know a commune called Atlantis.",
+      ...says("Atlantis"),
+      clarify: "Atlantis does not exist.",
     });
     expect(res.proposedFacts).toEqual([]);
+    expect(res.clarify).toMatch(
+      /couldn't find a Swiss commune called .Atlantis/,
+    );
   });
 
-  it("uses the official commune name", async () => {
-    const { res } = await run(answer("lausane"), {
-      factId: "to_municipality",
-      value: "lausane",
-      commune: { name: "Lausanne", canton: "VD", exists: true },
-    });
-    expect(res.proposedFacts).toEqual([
-      {
-        id: "to_municipality",
-        value: "Lausanne",
-        source: "user",
-        confirmed: false,
-      },
+  it("uses the official commune name for a typo", async () => {
+    const { res } = await run(answer("lausane"), says("lausane"));
+    expect(res.proposedFacts.map((f) => [f.id, f.value])).toEqual([
+      ["to_municipality", "Lausanne"],
     ]);
   });
 
-  it("replies to an answer about something else", async () => {
-    const { res } = await run(answer("Actually, I want to sell my dog"), {
-      factId: "to_municipality",
-      value: null,
-      clarify:
-        "Selling your dog isn't something I can help with here. If it won't move with you, just tell me.",
-    });
-    expect(res.clarify).toMatch(/Selling your dog/);
+  it("accepts lowercase montreux", async () => {
+    const { res } = await run(answer("montreux"), says("montreux"));
+    expect(res.proposedFacts.map((f) => f.value)).toEqual(["Montreux"]);
+  });
+
+  it("accepts a move within the same commune", async () => {
+    const { res } = await run(
+      answer("Morges, just a bigger flat"),
+      says("Morges"),
+    );
+    expect(res.proposedFacts.map((f) => [f.id, f.value])).toEqual([
+      ["to_municipality", "Morges"],
+    ]);
+    expect(res.clarify).toBeUndefined();
+  });
+
+  it("says when a commune name exists only outside Vaud", async () => {
+    const { res } = await run(answer("Zell"), says("Zell"));
     expect(res.proposedFacts).toEqual([]);
+    expect(res.clarify).toMatch(/no commune called .Zell. in Vaud/);
   });
 
   it("requires a reply when the answer can't be used", async () => {
-    await expect(
-      run(answer("hmm"), { factId: "to_municipality", value: null }),
-    ).rejects.toThrow(/clarify is required/);
+    await expect(run(answer("hmm"), { facts: known })).rejects.toThrow(
+      /clarify is required/,
+    );
   });
 
   it("also proposes other facts stated in the same answer, checked", async () => {
-    const { res } = await run(
-      {
-        packId: "vd-moving",
-        facts,
-        text: "Lausanne, and I have a car but no dog",
-        answering: toQuestion,
-      },
-      {
-        factId: "to_municipality",
-        value: "Lausanne",
-        commune: { name: "Lausanne", canton: "VD", exists: true },
-        otherFacts: [
-          { id: "has_car", value: true },
-          { id: "has_dog", value: false },
-          { id: "permit", value: "Z" },
-          { id: "from_municipality", value: "Genève" },
-        ],
-      },
-    );
+    const { res } = await run(answer("Lausanne, and I have a car but no dog"), {
+      facts: [
+        ...known,
+        { id: "to_municipality", value: "Lausanne" },
+        { id: "has_car", value: true },
+        { id: "has_dog", value: false },
+        { id: "permit", value: "Z" },
+        { id: "from_municipality", value: "Genève" },
+      ],
+    });
     expect(res.proposedFacts.map((f) => [f.id, f.value])).toEqual([
       ["to_municipality", "Lausanne"],
       ["has_car", true],
       ["has_dog", false],
     ]);
-  });
-
-  it("leaves a classified commune in another canton out and explains", async () => {
-    const { res } = await run(
-      { text: "Moving from Morges to Fribourg", facts: [] },
-      {
-        ...giuliaClassified,
-        facts: [
-          { id: "from_municipality", value: "Morges" },
-          { id: "to_municipality", value: "Fribourg" },
-        ],
-        communes: [
-          {
-            factId: "from_municipality",
-            name: "Morges",
-            canton: "VD",
-            exists: true,
-          },
-          {
-            factId: "to_municipality",
-            name: "Fribourg",
-            canton: "FR",
-            exists: true,
-          },
-        ],
-        clarify:
-          "Fribourg is in the canton of Fribourg; I only cover moves within Vaud.",
-      },
-    );
-    expect(res.proposedFacts.map((f) => f.id)).toEqual(["from_municipality"]);
-    expect(res.clarify).toMatch(/canton of Fribourg/);
   });
 });
 
@@ -698,7 +790,6 @@ describe("inventedYear", () => {
         {
           ...giuliaClassified,
           facts: [{ id: "move_date", value: "2026-03-01" }],
-          communes: [],
         },
       ),
     ).rejects.toThrow(/never add a year/);

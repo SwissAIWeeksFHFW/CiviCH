@@ -3,7 +3,8 @@
  * Walk Giulia's intake against a running dev server (#44).
  *
  * Posts the scripted demo turns to /api/intake: her opening sentence
- * (classify_request), answers typed into the chat (record_fact) and
+ * (classify_request), answers typed into the chat (record_fact, sent with
+ * the whole conversation like the client does) and
  * widget answers for the rest, confirming every proposal, until the server
  * says `done`. Synthetic persona only: no real personal data.
  *
@@ -113,12 +114,17 @@ const confirm = (facts: Fact[], proposed: Fact[]): Fact[] => [
   ...proposed.map((p) => ({ ...p, confirmed: true })),
 ];
 
+/** Everything Giulia typed so far, oldest first. */
+const typedSoFar: string[] = [GIULIA_SENTENCE];
+
 async function answer(facts: Fact[], question: Question) {
   const id = question.factId;
   const typed = TYPED[id];
   if (typed !== undefined) {
+    // Like the client: the whole conversation, oldest first (#195).
+    typedSoFar.push(typed);
     const res = await post(`record_fact ${id}`, {
-      text: typed,
+      text: typedSoFar.join("\n"),
       packId: PACK_ID,
       facts,
       answering: question,

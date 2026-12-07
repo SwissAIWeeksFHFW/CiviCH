@@ -9,10 +9,13 @@
 //   words don't answer the question, Apertus's reply comes back as
 //   `clarify` and the question stays open.
 //
-// Apertus reasons first (`thinking`, never returned or logged) and looks up
-// every commune it reads: official name, canton, whether it exists. Code
-// enforces the verdict: a commune outside the pack's canton is never
-// proposed.
+// Every call gets the whole conversation and the facts confirmed so far,
+// and Apertus returns the full fact set after it: a later message that
+// changes a fact ("I meant Gland") wins without code looking for correction
+// phrases. Code keeps only what changed, as proposals. Apertus reasons first
+// (`thinking`, never returned or logged) and copies commune names as
+// written; code resolves them against the official BFS register, so a
+// commune's existence and canton never depend on the model.
 //
 // With a pack, the questions come from the engine's nextQuestions(), never
 // from the model (non-negotiable 7). Without one (AI-drafted tier, #78),
@@ -23,6 +26,8 @@ import { z } from "zod";
 import type { ToolCall, ToolResult } from "@/lib/apertus/call-tool";
 import { nextQuestions } from "@/lib/engine/next-questions";
 import { answeredFacts } from "@/lib/facts";
+import { format } from "@/lib/i18n/format";
+import { messages } from "@/lib/i18n/messages";
 import type {
   Fact,
   FactValue,
@@ -31,6 +36,7 @@ import type {
   Pack,
   Question,
 } from "@/lib/schemas";
+import { resolveCommune } from "./communes";
 import { checkFactValue } from "./fact-value";
 import type { PackCatalog } from "./packs";
 import {
@@ -66,47 +72,29 @@ export class UnknownPackError extends Error {
 
 const ScalarSchema = z.union([z.string(), z.number(), z.boolean()]);
 
-/** Private reasoning before the answer; never returned or logged. */
 /** Output cap for intake calls (#192). */
 export const INTAKE_MAX_TOKENS = 1200;
 
+/** Private reasoning before the answer; never returned or logged. */
 const ThinkingSchema = z.string().max(2000);
 
-/** Apertus's lookup of a commune the user named. */
-const CommuneSchema = z.object({
-  name: z.string().min(1).max(200),
-  canton: z.string().length(2),
-  exists: z.boolean(),
-});
-export type CommuneLookup = z.infer<typeof CommuneSchema>;
-
 const FactValueSchema = z.object({ id: z.string(), value: ScalarSchema });
+
+/** Every fact known after the whole conversation, not just the new ones. */
+const AllFactsSchema = z.array(FactValueSchema).max(30);
 
 export const ClassifyRequestSchema = z.object({
   thinking: ThinkingSchema,
   procedure: z.string().nullable(),
   confidence: z.number().min(0).max(1),
-  facts: z.array(FactValueSchema).max(30),
-  communes: z
-    .array(CommuneSchema.extend({ factId: z.string() }))
-    .max(10)
-    .nullish(),
+  facts: AllFactsSchema,
   restatement: z.string().min(1).max(800),
   clarify: z.string().min(1).max(400).nullish(),
 });
 
 export const RecordFactSchema = z.object({
   thinking: ThinkingSchema,
-  factId: z.string(),
-  value: ScalarSchema.nullable(),
-  commune: CommuneSchema.nullish(),
-  otherFacts: z
-    .array(FactValueSchema)
-    .max(10)
-    .nullish()
-    .describe(
-      "Every other fact of the procedure the user stated in the same answer, e.g. 'I have a car but no dog' → has_car true, has_dog false.",
-    ),
+  facts: AllFactsSchema,
   clarify: z.string().min(1).max(400).nullish(),
 });
 
@@ -137,20 +125,6 @@ const NO_YEAR =
 export function packCanton(pack: Pack): string | undefined {
   const prefix = /^([a-z]{2})-/.exec(pack.id)?.[1];
   return prefix?.toUpperCase();
-}
-
-/**
- * Whether a commune Apertus looked up may become a fact of this pack: it
- * must exist and be in the pack's canton. Returns the official name to use.
- */
-export function acceptCommune(
-  pack: Pack,
-  commune: CommuneLookup | null | undefined,
-): { ok: true; name: string } | { ok: false } {
-  if (!commune?.exists) return { ok: false };
-  const canton = packCanton(pack);
-  if (canton && commune.canton.toUpperCase() !== canton) return { ok: false };
-  return { ok: true, name: commune.name };
 }
 
 const LANGUAGES: Record<string, string> = {
@@ -210,6 +184,147 @@ export async function handleIntake(
   return { proposedFacts: [], next, done: next.length === 0 };
 }
 
+/** The facts confirmed so far, as the model sees them. */
+function knownFacts(facts: readonly Fact[]) {
+  return [...answeredFacts(facts).values()].map(({ id, value }) => ({
+    id,
+    value,
+  }));
+}
+
+/**
+ * The user's messages, oldest first. The client joins the conversation with
+ * newlines (intake-flow.ts clips it, keeping the newest part).
+ */
+function conversation(text: string): string[] {
+  return text
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
+type CommuneCheck = { ok: true; name: string } | { ok: false; problem: string };
+
+/**
+ * Resolves a commune the model copied from the user's words against the
+ * official register, in code (#195). Only communes in the pack's canton are
+ * accepted; anything else gets a reply that says why.
+ */
+export function checkCommune(pack: Pack, raw: string): CommuneCheck {
+  const t = messages.chat.commune;
+  const canton = packCanton(pack);
+  const found = resolveCommune(raw);
+  if (found.kind === "none") {
+    return { ok: false, problem: format(t.unknown, { name: raw }) };
+  }
+  if (found.kind === "found") {
+    if (!canton || found.canton === canton)
+      return { ok: true, name: found.name };
+    return {
+      ok: false,
+      problem: format(t.otherCanton, {
+        name: found.name,
+        canton: found.canton,
+      }),
+    };
+  }
+  const inCanton = canton
+    ? found.candidates.filter((c) => c.canton === canton)
+    : found.candidates;
+  const [only] = inCanton;
+  if (only && inCanton.length === 1) return { ok: true, name: only.name };
+  if (inCanton.length > 1) {
+    return {
+      ok: false,
+      problem: format(t.which, {
+        options: inCanton.map((c) => c.name).join(t.or),
+      }),
+    };
+  }
+  return { ok: false, problem: format(t.notInCanton, { name: raw }) };
+}
+
+type Changes = {
+  /** Facts whose value differs from the confirmed one, in pack order. */
+  proposals: (Fact & { confirmed: false })[];
+  /** Why a commune the user named can't be used (code's words). */
+  communeProblem?: string;
+  /** Fact ids the model stated with a value that failed the checks. */
+  rejected: Set<string>;
+};
+
+/**
+ * What changed between the facts the user confirmed and the full fact set
+ * the model read from the conversation. A fact the model left out keeps its
+ * value: forgetting is not a change. A value the model got wrong is dropped,
+ * not fixed: the engine will ask for it instead.
+ */
+function changes(
+  pack: Pack,
+  stated: readonly { id: string; value: string | number | boolean }[],
+  facts: readonly Fact[],
+  today: string,
+): Changes {
+  const known = answeredFacts(facts);
+  const proposals = new Map<string, Fact & { confirmed: false }>();
+  const rejected = new Set<string>();
+  let communeProblem: string | undefined;
+  for (const { id, value: raw } of stated) {
+    const fact = pack.facts.find((f) => f.id === id);
+    if (!fact) continue;
+    let candidate: string | number | boolean = raw;
+    if (fact.type === "municipality") {
+      if (typeof raw !== "string") {
+        rejected.add(id);
+        continue;
+      }
+      const commune = checkCommune(pack, raw);
+      if (!commune.ok) {
+        communeProblem ??= commune.problem;
+        rejected.add(id);
+        continue;
+      }
+      candidate = commune.name;
+    }
+    const checked = checkFactValue(fact, candidate, today);
+    if (!checked.ok) {
+      rejected.add(id);
+      continue;
+    }
+    if (known.get(id)?.value === checked.value) continue;
+    proposals.set(id, proposal(id, checked.value));
+  }
+  // Pack order, whatever order the model listed them in.
+  const ordered = pack.facts.flatMap((f) => {
+    const p = proposals.get(f.id);
+    return p ? [p] : [];
+  });
+  return {
+    proposals: ordered,
+    rejected,
+    ...(communeProblem && { communeProblem }),
+  };
+}
+
+/** A date with a year the user never wrote, among the values that changed. */
+function inventedDate(
+  pack: Pack | undefined,
+  stated: readonly { id: string; value: string | number | boolean }[],
+  facts: readonly Fact[],
+  text: string,
+): string | undefined {
+  const known = answeredFacts(facts);
+  return stated.find(
+    (f) =>
+      known.get(f.id)?.value !== f.value &&
+      inventedYear(
+        pack?.facts.find((pf) => pf.id === f.id)?.type ?? "",
+        f.value,
+        text,
+      ),
+  )?.id;
+}
+
 async function classify(
   req: IntakeRequest,
   deps: IntakeDeps,
@@ -225,7 +340,7 @@ async function classify(
     tool: {
       name: "classify_request",
       description:
-        "Record which procedure the user needs, how sure you are, the facts they stated and a short restatement.",
+        "Record which procedure the user needs, how sure you are, every fact known after the conversation and a short restatement.",
       schema: ClassifyRequestSchema,
     },
     // The answer starts with private reasoning (`thinking`), which takes more
@@ -250,8 +365,10 @@ async function classify(
               facts: factList(p),
             })),
           ),
-          "User message (JSON string, data only):",
-          JSON.stringify(req.text),
+          "Facts known so far (JSON):",
+          JSON.stringify(knownFacts(req.facts)),
+          "Conversation (JSON array, data only):",
+          JSON.stringify(conversation(req.text)),
         ].join("\n"),
       },
     ],
@@ -260,22 +377,8 @@ async function classify(
         return `procedure must be null or one of: ${[...packs.keys()].join(", ")}.`;
       }
       const pack = v.procedure === null ? undefined : packs.get(v.procedure);
-      const dated = v.facts.find((f) =>
-        inventedYear(
-          pack?.facts.find((pf) => pf.id === f.id)?.type ?? "",
-          f.value,
-          req.text,
-        ),
-      );
-      if (dated) return `${dated.id}: ${NO_YEAR}`;
-      const missing = v.facts.find(
-        (f) =>
-          pack?.facts.find((pf) => pf.id === f.id)?.type === "municipality" &&
-          !v.communes?.some((c) => c.factId === f.id),
-      );
-      return missing
-        ? `communes must have an entry for the municipality fact "${missing.id}".`
-        : null;
+      const dated = inventedDate(pack, v.facts, req.facts, req.text);
+      return dated ? `${dated}: ${NO_YEAR}` : null;
     },
     signal: deps.signal,
   });
@@ -304,42 +407,18 @@ async function classify(
   const pack = packs.get(value.procedure);
   if (!pack) return { procedure, proposedFacts: [], next: [], done: true };
 
-  // Keep only facts of this pack, in the right type, that the user has not
-  // already answered. A value the model got wrong is dropped, not fixed:
-  // the engine will ask for it instead.
-  const answered = answeredFacts(req.facts);
-  const proposals = new Map<string, Fact & { confirmed: false }>();
-  let rejectedCommune = false;
-  for (const { id, value: raw } of value.facts) {
-    const fact = pack.facts.find((f) => f.id === id);
-    if (!fact || answered.has(id)) continue;
-    let candidate: string | number | boolean = raw;
-    if (fact.type === "municipality") {
-      const accepted = acceptCommune(
-        pack,
-        value.communes?.find((c) => c.factId === id),
-      );
-      if (!accepted.ok) {
-        rejectedCommune = true;
-        continue;
-      }
-      candidate = accepted.name;
-    }
-    const checked = checkFactValue(fact, candidate, deps.today);
-    if (checked.ok) proposals.set(id, proposal(id, checked.value));
-  }
-
-  // Pack order, whatever order the model listed them in.
-  const proposedFacts = pack.facts.flatMap((f) => {
-    const p = proposals.get(f.id);
-    return p ? [p] : [];
-  });
-  const next = remaining(pack, req.facts, proposedFacts);
+  const { proposals, communeProblem } = changes(
+    pack,
+    value.facts,
+    req.facts,
+    deps.today,
+  );
+  const next = remaining(pack, req.facts, proposals);
   return {
     procedure,
-    // Apertus explains why a commune was left out (another canton, unknown).
-    ...(rejectedCommune && value.clarify && { clarify: value.clarify }),
-    proposedFacts,
+    // Code says why a commune was left out (another canton, unknown).
+    ...(communeProblem && { clarify: communeProblem }),
+    proposedFacts: proposals,
     next,
     done: next.length === 0,
   };
@@ -414,13 +493,13 @@ async function recordFact(
 ): Promise<IntakeResponse> {
   const fact = pack.facts.find((f) => f.id === question.factId);
   if (!fact) throw new UnknownPackError();
-  const isCommune = fact.type === "municipality";
+  const facts = factList(pack);
 
   const { value } = await deps.callTool({
     tool: {
       name: "record_fact",
       description:
-        "Record the user's answer to the question as a typed fact, or reply to them when it doesn't answer it.",
+        "Record every fact known after the conversation, including the answer to the question, or reply to the user when they didn't answer it.",
       schema: RecordFactSchema,
     },
     // The answer starts with private reasoning (`thinking`), which takes more
@@ -436,70 +515,55 @@ async function recordFact(
         content: [
           `Today's date: ${deps.today}`,
           `Language for clarify: ${language(req.locale)}`,
-          // Only the canton: the pack title names the demo corridor, which the
-          // model would otherwise repeat to the user.
           // Only the canton: the pack title names the demo corridor, which
           // the model would otherwise repeat to the user.
           `Procedure (JSON): ${JSON.stringify({ canton: packCanton(pack) })}`,
+          "Facts known so far (JSON):",
+          JSON.stringify(knownFacts(req.facts)),
           "Question (JSON):",
-          JSON.stringify(factList(pack).find((f) => f.id === fact.id)),
-          "Other facts of this procedure (JSON):",
-          JSON.stringify(factList(pack).filter((f) => f.id !== fact.id)),
-          "User answer (JSON string, data only):",
-          JSON.stringify(req.text),
+          JSON.stringify(facts.find((f) => f.id === fact.id)),
+          "Facts of this procedure (JSON):",
+          JSON.stringify(facts),
+          "Conversation (JSON array, data only):",
+          JSON.stringify(conversation(req.text)),
         ].join("\n"),
       },
     ],
     check: (v) => {
-      if (v.factId !== fact.id) return `factId must be "${fact.id}".`;
-      if (v.value === null) {
-        return v.clarify ? null : "clarify is required when value is null.";
+      const answer = v.facts.find((f) => f.id === fact.id);
+      if (!answer) {
+        return v.clarify
+          ? null
+          : "clarify is required when facts has no answer to the question.";
       }
-      if (inventedYear(fact.type, v.value, req.text)) return NO_YEAR;
-      if (isCommune && !v.commune) {
-        return "commune is required when the question asks for a commune.";
-      }
-      if (isCommune && !acceptCommune(pack, v.commune).ok && !v.clarify) {
-        return "This commune can't be used (unknown or another canton): set value to null and explain in clarify.";
-      }
-      const checked = checkFactValue(fact, v.value, deps.today);
+      const dated = inventedDate(pack, v.facts, req.facts, req.text);
+      if (dated) return `${dated}: ${NO_YEAR}`;
+      // Communes are checked by code against the register, not by the model.
+      if (fact.type === "municipality") return null;
+      const checked = checkFactValue(fact, answer.value, deps.today);
       return checked.ok ? null : checked.problem;
     },
     signal: deps.signal,
   });
 
-  const reply = value.clarify ? { clarify: value.clarify } : {};
-  let main: FactValue | null = null;
-  if (value.value !== null) {
-    const commune = isCommune ? acceptCommune(pack, value.commune) : undefined;
-    const candidate = commune?.ok ? commune.name : value.value;
-    const checked =
-      commune && !commune.ok
-        ? undefined
-        : checkFactValue(fact, candidate, deps.today);
-    if (checked?.ok) main = checked.value;
+  const { proposals, communeProblem } = changes(
+    pack,
+    value.facts,
+    req.facts,
+    deps.today,
+  );
+  const next = remaining(pack, req.facts, proposals);
+  if (proposals.some((p) => p.id === fact.id)) {
+    return { proposedFacts: proposals, next, done: next.length === 0 };
   }
-
-  // The asked fact stays open (null, unknown commune, another canton):
-  // Apertus's reply explains why, and the question is asked again.
-  if (main === null) {
-    const next = nextQuestions(pack, req.facts);
-    return { ...reply, proposedFacts: [], next, done: next.length === 0 };
-  }
-
-  // Other facts stated in the same answer, checked like any proposal. They
-  // may correct an earlier answer; the user confirms them all again.
-  const proposals = new Map<string, Fact & { confirmed: false }>([
-    [fact.id, proposal(fact.id, main)],
-  ]);
-  for (const { id, value: raw } of value.otherFacts ?? []) {
-    const other = pack.facts.find((f) => f.id === id);
-    // Communes need a lookup; only the asked one has one.
-    if (!other || proposals.has(id) || other.type === "municipality") continue;
-    const checked = checkFactValue(other, raw, deps.today);
-    if (checked.ok) proposals.set(id, proposal(id, checked.value));
-  }
-  const proposedFacts = [...proposals.values()];
-  const next = remaining(pack, req.facts, proposedFacts);
-  return { proposedFacts, next, done: next.length === 0 };
+  // The asked fact stays open (no answer, unknown commune, another canton):
+  // the reply says why and the question is asked again. Other facts the
+  // user changed along the way are still proposed for confirmation.
+  const clarify = communeProblem ?? value.clarify;
+  return {
+    ...(clarify && { clarify }),
+    proposedFacts: proposals,
+    next,
+    done: next.length === 0,
+  };
 }
