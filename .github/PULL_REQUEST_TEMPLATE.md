@@ -29,5 +29,5 @@ Closes #   <!-- or Refs # if it only partly addresses the issue -->
 `pnpm lint && pnpm typecheck && pnpm test` passes locally.
 
 ## AI usage
-<!-- Every AI that wrote code is credited at the top of the file: `// Co-authored-by: <AI name>` (see AGENTS.md). -->
+<!-- Name the AI tools you used, and confirm you have reviewed every line. Per-file headers and commit trailers are optional (see AGENTS.md section 6). -->
 Implemented with AI. Reviewed by me.

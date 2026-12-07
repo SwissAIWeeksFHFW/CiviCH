@@ -130,7 +130,7 @@ Issue number is optional only when no issue exists. One branch per issue; delete
 
 <body: what changed and WHY, wrapped at 72 cols>
 
-<footer: Refs #<n> / Closes #<n>, BREAKING CHANGE: ..., Co-authored-by: <AI name> <email>>
+<footer: Refs #<n> / Closes #<n>, BREAKING CHANGE: ...>
 ```
 
 - **Subject:** imperative, lowercase start, no trailing period, ≤ 50 characters (hard max 72). `!` marks a breaking change.
@@ -263,8 +263,9 @@ Implemented with AI. Reviewed by me.
 - Figures (fees, deadlines) come from a source, never from memory or the model. If it can't be sourced, the step is left undecidable (⚠ Unverified) or the field is omitted.
 - A pack change gets reviewed by one other dev plus a green `pnpm test` and `pnpm eval`.
 
-**AI-usage attribution.** Any file written or substantially edited with an AI tool gets a header comment on its first line naming that AI, matching the PR template:
-`// Co-authored-by: <AI name> <email>` in TS/JS, `# Co-authored-by: …` in YAML, `<!-- Co-authored-by: … -->` in Markdown (e.g. `Claude Code <noreply@anthropic.com>`). Add a line per AI; keep existing ones. The PR's "AI usage" section states it; the human author has reviewed every line they merge.
+**AI-usage attribution.** Every PR states it in the PR body's **"AI usage"** section, naming the tool and confirming that the human author has reviewed every line they merge. That section is mandatory and a reviewer checks it next to the diff.
+
+Per-file `Co-authored-by:` header comments (`// …` in TS/JS, `# …` in YAML, `<!-- … -->` in Markdown) and `Co-authored-by:` commit trailers are **optional, the author's choice**. They are not part of the Definition of Done and a reviewer does not ask for them. Reasons they are not required: the claim is already made per change set in the PR, where it is actually read; a header goes stale as soon as the file is edited by other hands; and it is a vendor address sitting on line 1 of our source for the life of the repo. **Never remove** an existing header or trailer, yours or anyone's — attribution already given stands (#201).
 
 ### Definition of Done (every PR)
 - [ ] Issue's acceptance criteria / definition of done met and ticked in the PR
@@ -272,7 +273,7 @@ Implemented with AI. Reviewed by me.
 - [ ] New logic has tests; boundaries parse with Zod
 - [ ] Non-negotiables hold (section 1); no secrets, no PII in logs
 - [ ] Works in `CIVICH_MOCK=1`; empty/loading/error states exist for new UI; keyboard and contrast checked
-- [ ] Strings in the message catalogue; AI attribution headers present
+- [ ] Strings in the message catalogue; the PR body's "AI usage" section filled in
 - [ ] PR body follows the template; reviewed and approved per section 4; rebased on `main`
 
 ## 7. Hard limits for agents
