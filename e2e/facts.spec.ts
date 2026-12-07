@@ -2,7 +2,18 @@
 // "What I know about you" backed by the profile store (#56): chips can be
 // changed or removed, and the facts survive a reload. Picking "I'm moving"
 // needs no model call in mock mode: the engine asks its questions.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+
+/** Every answer is typed in the composer, then confirmed (#194). */
+async function typeAnswer(chat: Locator, text: string) {
+  await chat.getByLabel("Your answer").fill(text);
+  // Send waits until the composer is no longer busy.
+  await chat.getByRole("button", { name: "Send" }).click();
+  await chat
+    .getByRole("group", { name: /^I understood:/ })
+    .getByRole("button", { name: "Yes" })
+    .click();
+}
 
 async function pickMoving(page: Page) {
   await page.goto("/");
@@ -12,14 +23,9 @@ async function pickMoving(page: Page) {
 
 async function answerRouteAndDate(page: Page) {
   const chat = await pickMoving(page);
-  await chat.getByLabel("Which commune are you moving from?").fill("Morges");
-  await chat.getByRole("button", { name: "OK" }).click();
-  await chat
-    .getByLabel("Which commune in Vaud are you moving to?")
-    .fill("Lausanne");
-  await chat.getByRole("button", { name: "OK" }).click();
-  await chat.getByLabel("When do you move in?").fill("2027-03-01");
-  await chat.getByRole("button", { name: "OK" }).click();
+  await typeAnswer(chat, "Morges");
+  await typeAnswer(chat, "Lausanne");
+  await typeAnswer(chat, "2027-03-01");
   const facts = chat.getByRole("region", { name: "What I know about you" });
   await expect(facts.getByRole("listitem")).toHaveText([
     "Morges → Lausanne",
@@ -94,7 +100,7 @@ test("removing a chip forgets its facts and asks for them again", async ({
   // route again.
   await chat.getByRole("button", { name: /C permit/ }).click();
   await expect(
-    chat.getByLabel("Which commune are you moving from?"),
+    chat.getByText("Which commune are you moving from?").last(),
   ).toBeVisible();
 
   await page.reload();

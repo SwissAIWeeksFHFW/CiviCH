@@ -123,7 +123,12 @@ export function IntakeApp({ mock = false }: { mock?: boolean }) {
       (result) =>
         dispatch(
           result.ok
-            ? { type: "response", id: request.id, response: result.response }
+            ? {
+                type: "response",
+                id: request.id,
+                response: result.response,
+                today: localToday(),
+              }
             : { type: "failed", id: request.id, code: result.code },
         ),
       () => {
@@ -182,6 +187,23 @@ export function IntakeApp({ mock = false }: { mock?: boolean }) {
                     }
                     continued={state.entries[i - 1]?.role === "assistant"}
                   >
+                    {entry === open && entry.ask?.kind === "outsideVaud" ? (
+                      <AnswerPills
+                        label={entry.text}
+                        options={[
+                          {
+                            key: "yes",
+                            label: messages.answers.yes,
+                            onSelect: () => dispatch({ type: "confirm" }),
+                          },
+                          {
+                            key: "no",
+                            label: messages.answers.no,
+                            onSelect: () => dispatch({ type: "reject" }),
+                          },
+                        ]}
+                      />
+                    ) : null}
                     {entry === open &&
                     (entry.ask?.kind === "restatement" ||
                       entry.ask?.kind === "understood") ? (
@@ -264,7 +286,22 @@ export function IntakeApp({ mock = false }: { mock?: boolean }) {
                   : messages.chat.placeholder
               }
               disabled={state.phase === "done"}
-              onSubmit={(text) => dispatch({ type: "say", text })}
+              // A question answered by typing: no pills take focus, so the
+              // composer does (#194).
+              focusKey={
+                open?.role === "assistant" &&
+                open.ask?.kind === "question" &&
+                open.ask.question.type !== "boolean" &&
+                !(
+                  open.ask.question.type === "choice" &&
+                  open.ask.question.options
+                )
+                  ? open.id
+                  : undefined
+              }
+              onSubmit={(text) =>
+                dispatch({ type: "say", text, today: localToday() })
+              }
               busy={state.phase === "thinking"}
             />
           </div>
@@ -279,6 +316,8 @@ export function IntakeApp({ mock = false }: { mock?: boolean }) {
           state.packId !== undefined &&
           state.phase === "done" ? (
             <LivePlanBoard
+              // A new plan (and commune state) whenever the facts change (#194).
+              key={JSON.stringify(state.facts)}
               request={{
                 packId: state.packId,
                 procedure: planProcedure(state),
