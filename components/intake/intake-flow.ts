@@ -10,14 +10,24 @@ import { answeredFacts } from "@/lib/facts";
 import { format } from "@/lib/i18n/format";
 import { messages } from "@/lib/i18n/messages";
 import {
+  FUTURE_YEARS,
+  PAST_MONTHS,
+  otherCanton,
+  parseDateText,
+  unusualDate,
+  validateFact,
+  vaudCommune,
+} from "@/lib/intake/validate-fact";
+import {
   INTAKE_TEXT_MAX,
   type ConfirmedFact,
   type Fact,
   type IntakeRequest,
   type IntakeResponse,
+  type PackFact,
   type Question,
 } from "@/lib/schemas";
-import type { Answer } from "./answer-value";
+import { MAX_TEXT_ANSWER, type Answer } from "./answer-value";
 import type { IntakeFailure } from "./intake-api";
 import { factChips } from "./fact-chips";
 import { localizeQuestion } from "./localize-question";
@@ -35,7 +45,12 @@ type Ask =
   | { kind: "restatement" }
   /** "I understood: …" after a typed answer, confirmed with Yes / Not quite. */
   | { kind: "understood" }
-  | { kind: "question"; question: Question };
+  | { kind: "question"; question: Question }
+  /**
+   * The user named a place outside Vaud as their origin (#194): go on with
+   * the Vaud steps only (Yes, then `question` again) or stop (No).
+   */
+  | { kind: "outsideVaud"; question: Question };
 
 export type Entry =
   | { id: number; role: "user"; text: string }
@@ -126,13 +141,24 @@ export type IntakeAction =
       packId?: string | null;
       fallback?: IntakeScript | null;
     }
-  | { type: "response"; id: number; response: IntakeResponse }
+  | {
+      type: "response";
+      id: number;
+      response: IntakeResponse;
+      /** Today as YYYY-MM-DD, for the date checks; defaults to the clock. */
+      today?: string;
+    }
   | { type: "failed"; id: number; code: IntakeFailure }
   | { type: "retry" }
   | { type: "useDemo"; script: IntakeScript }
   | { type: "confirm" }
   | { type: "reject" }
-  | { type: "say"; text: string }
+  | {
+      type: "say";
+      text: string;
+      /** Today as YYYY-MM-DD, for reading dates; defaults to the clock. */
+      today?: string;
+    }
   | { type: "answer"; factId: string; answer: Answer }
   /** The user changed a fact on its chip ("What I know about you", #56). */
   | { type: "editFact"; fact: ConfirmedFact }
@@ -297,11 +323,184 @@ function withChangedFacts(
   });
 }
 
+const clockToday = () => new Date().toISOString().slice(0, 10);
+
+/** The pack fact a question was made from, for the shared validator. */
+export function packFactOf(q: Question): PackFact {
+  return {
+    id: q.factId,
+    type: q.type,
+    question: q.text,
+    why: q.why,
+    ...(q.options && { options: q.options.map((o) => o.value) }),
+  };
+}
+
+/**
+ * Proposals checked with the shared validator (#194): values normalised
+ * (a commune's official name), invalid ones dropped so they are asked
+ * instead of accepted. Facts no question describes and "I don't know"
+ * pass unchanged.
+ */
+function checkProposals(
+  proposals: readonly Fact[],
+  questions: readonly Question[],
+  today: string,
+): Fact[] {
+  return proposals.flatMap((f) => {
+    const q = questions.find((q) => q.factId === f.id);
+    if (!q || f.value === null) return [f];
+    const check = validateFact(packFactOf(q), f.value, today);
+    return check.status === "invalid" ? [] : [{ ...f, value: check.value }];
+  });
+}
+
+/** "Careful: …" before a date far from today (#194), or nothing. */
+function dateWarnings(
+  proposals: readonly Fact[],
+  questions: readonly Question[],
+  today: string,
+): NewEntry[] {
+  return proposals.flatMap((f): NewEntry[] => {
+    const q = questions.find((q) => q.factId === f.id);
+    if (q?.type !== "date" || typeof f.value !== "string") return [];
+    const reason = unusualDate(f.value, today);
+    if (!reason) return [];
+    return [
+      {
+        role: "assistant",
+        text:
+          reason === "date_past"
+            ? format(t.dateUnusualPast, { months: String(PAST_MONTHS) })
+            : format(t.dateUnusualFuture, { years: String(FUTURE_YEARS) }),
+      },
+    ];
+  });
+}
+
+/** "I understood: …": typed answers wait for Yes / Not quite. */
+function understood(
+  state: IntakeState,
+  proposals: Fact[],
+  question: Question,
+  today: string,
+  ...lead: NewEntry[]
+): IntakeState {
+  const seen = remember(state.seen, [question]);
+  const chips = factChips(
+    proposals.map((f) => ({ ...f, confirmed: true })),
+    seen,
+  );
+  const label =
+    chips.map((c) => c.label).join(", ") || String(proposals[0]?.value);
+  return {
+    ...state,
+    phase: "understood",
+    proposed: proposals,
+    entries: push(state, ...lead, ...dateWarnings(proposals, seen, today), {
+      role: "assistant",
+      text: format(t.understood, { answer: label }),
+      ask: { kind: "understood" },
+    }),
+  };
+}
+
+const YES = new Set(["yes", "y", "yep", "yeah", "oui", "ja", "si"]);
+const NO = new Set(["no", "n", "nope", "non", "nein"]);
+
+const plain = (text: string) =>
+  text
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[.!]+$/, "")
+    .trim();
+
+/** A typed answer to `question` read without the model, if it is one. */
+function typedValue(
+  question: Question,
+  text: string,
+  today: string,
+  mode: IntakeState["mode"],
+): Fact["value"] | undefined {
+  const s = plain(text);
+  switch (question.type) {
+    case "date":
+      return parseDateText(text, today) ?? undefined;
+    case "municipality":
+      return vaudCommune(text);
+    case "boolean":
+      return YES.has(s) ? true : NO.has(s) ? false : undefined;
+    case "choice":
+      return question.options?.find(
+        (o) => plain(o.label) === s || plain(o.value) === s,
+      )?.value;
+    case "text":
+      // Live mode lets Apertus read free text ("I'm Italian" → IT); the
+      // demo keeps what was typed.
+      return mode === "demo"
+        ? text.trim().slice(0, MAX_TEXT_ANSWER) || undefined
+        : undefined;
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * Read a typed answer to the open question in code (#194): a date ("20
+ * May", "next month"), a Vaud commune by its name, Yes / No, an option.
+ * A place outside Vaud is never accepted silently. undefined when the
+ * text is none of these; live mode then asks Apertus.
+ */
+function readTyped(
+  state: IntakeState,
+  question: Question,
+  text: string,
+  today: string,
+): IntakeState | undefined {
+  const typed: NewEntry = { role: "user", text };
+  const canton = question.type === "municipality" ? otherCanton(text) : null;
+  if (canton) {
+    // vd-moving's destination: nothing to plan outside Vaud, ask again.
+    const destination = question.factId === "to_municipality";
+    return {
+      ...state,
+      phase: "asking",
+      entries: push(state, typed, {
+        role: "assistant",
+        text: format(destination ? t.destinationOutsideVaud : t.outsideVaud, {
+          canton,
+        }),
+        ask: destination
+          ? { kind: "question", question }
+          : { kind: "outsideVaud", question },
+      }),
+    };
+  }
+  const value = typedValue(question, text, today, state.mode);
+  if (value === undefined) return undefined;
+  return understood(
+    state,
+    [{ id: question.factId, value, source: "user", confirmed: false }],
+    question,
+    today,
+    typed,
+  );
+}
+
+/** What to say in demo mode when a typed answer can't be read. */
+function unreadLead(question: Question): string {
+  if (question.type === "date") return t.couldNotReadDate;
+  if (question.type === "municipality") return t.notVaudCommune;
+  return t.typedOffline;
+}
+
 function onResponse(
   state: IntakeState,
   kind: IntakeRequestKind,
   r: IntakeResponse,
   answering: Question | undefined,
+  today: string,
 ): IntakeState {
   const next = r.next.map(localizeQuestion);
   const base: IntakeState = {
@@ -328,7 +527,7 @@ function onResponse(
         // null: no pack, the questions are Apertus's (AI-drafted tier).
         packId: r.procedure.packId,
         task: r.procedure.task,
-        proposed: r.proposedFacts,
+        proposed: checkProposals(r.proposedFacts, base.seen, today),
         entries: push(
           state,
           // Apertus's note on what it left out, e.g. a commune in another
@@ -336,6 +535,7 @@ function onResponse(
           ...(r.clarify
             ? [{ role: "assistant" as const, text: r.clarify }]
             : []),
+          ...dateWarnings(r.proposedFacts, base.seen, today),
           {
             role: "assistant",
             text: r.procedure.restatement,
@@ -345,7 +545,26 @@ function onResponse(
       };
 
     case "read": {
-      const proposal = r.proposedFacts.find((f) => f.id === answering?.factId);
+      const checked = checkProposals(
+        r.proposedFacts,
+        answering ? remember(state.seen, [answering]) : state.seen,
+        today,
+      );
+      const proposal = checked.find((f) => f.id === answering?.factId);
+      if (
+        answering &&
+        !proposal &&
+        r.proposedFacts.some((f) => f.id === answering.factId)
+      ) {
+        // Apertus read a value the validator refuses, e.g. a commune
+        // outside Vaud: ask again instead of accepting it (#194).
+        return {
+          ...base,
+          questions: state.questions,
+          phase: "asking",
+          entries: push(state, ...reask(unreadLead(answering), answering)),
+        };
+      }
       if (!proposal || !answering) {
         // Apertus's own reply to what the user said. It already asks again,
         // so the answer widget goes right under it.
@@ -368,27 +587,12 @@ function onResponse(
         };
       }
       // The asked fact first, then anything else stated in the same answer.
-      const proposals = [
-        proposal,
-        ...r.proposedFacts.filter((f) => f !== proposal),
-      ];
-      const chips = factChips(
-        proposals.map((f) => ({ ...f, confirmed: true })),
-        remember(state.seen, [answering]),
+      return understood(
+        { ...base, questions: state.questions },
+        [proposal, ...checked.filter((f) => f !== proposal)],
+        answering,
+        today,
       );
-      const label =
-        chips.map((c) => c.label).join(", ") || String(proposal.value);
-      return {
-        ...base,
-        questions: state.questions,
-        phase: "understood",
-        proposed: proposals,
-        entries: push(state, {
-          role: "assistant",
-          text: format(t.understood, { answer: label }),
-          ask: { kind: "understood" },
-        }),
-      };
     }
 
     case "begin":
@@ -517,6 +721,7 @@ export function intakeReducer(
         state.request.kind,
         action.response,
         state.request.body.answering,
+        action.today ?? clockToday(),
       );
     }
 
@@ -568,18 +773,33 @@ export function intakeReducer(
       return startDemo(state, action.script);
 
     case "confirm": {
+      const open = pendingAsk(state);
+      if (open?.role === "assistant" && open.ask?.kind === "outsideVaud") {
+        // Go on with the Vaud side only; the origin is asked again.
+        return {
+          ...state,
+          entries: push(
+            state,
+            { role: "user", text: messages.answers.yes },
+            {
+              role: "assistant",
+              text: t.outsideVaudContinue,
+              ask: { kind: "question", question: open.ask.question },
+            },
+          ),
+        };
+      }
       if (state.phase === "understood") {
         // Non-negotiable 3: a typed answer becomes a fact only on this Yes.
         if (state.proposed.length === 0) return state;
         const facts = state.proposed
           .map((f): ConfirmedFact => ({ ...f, confirmed: true }))
           .reduce(withFact, state.facts);
-        if (state.packId === null) {
-          // AI-drafted tier: the browser holds every drafted question.
-          return askNextOrFinish({ ...state, proposed: [] }, facts, {
-            role: "user",
-            text: messages.answers.yes,
-          });
+        const yes: NewEntry = { role: "user", text: messages.answers.yes };
+        // AI-drafted tier: the browser holds every drafted question; the
+        // demo runs on its script. Neither asks the engine.
+        if (state.packId === null || state.mode === "demo") {
+          return askNextOrFinish({ ...state, proposed: [] }, facts, yes);
         }
         return withRequest(
           {
@@ -607,8 +827,21 @@ export function intakeReducer(
     }
 
     case "reject": {
+      const open = pendingAsk(state);
+      if (open?.role === "assistant" && open.ask?.kind === "outsideVaud") {
+        // Only moves within Vaud are covered: end here, record nothing.
+        return {
+          ...state,
+          phase: "done",
+          entries: push(
+            state,
+            { role: "user", text: messages.answers.no },
+            { role: "assistant", text: t.vaudOnlyEnd },
+          ),
+        };
+      }
       if (state.phase === "understood") {
-        const question = state.questions.find(
+        const question = state.seen.find(
           (q) => q.factId === state.proposed[0]?.id,
         );
         return {
@@ -661,13 +894,28 @@ export function intakeReducer(
       }
 
       const question = openQuestion(state);
-      if (state.mode === "live" && state.phase === "asking" && question) {
-        return withRequest({ ...state, entries: said }, "read", {
-          text: clip(action.text),
-          packId: state.packId,
-          facts: state.facts,
-          answering: question,
-        });
+      if (state.phase === "asking" && question) {
+        // Every answer is typed in the composer (#194): dates and communes
+        // are read in code, anything else by Apertus (live) or asked again.
+        const today = action.today ?? clockToday();
+        const read = readTyped(state, question, action.text, today);
+        if (read) return read;
+        if (state.mode === "live") {
+          return withRequest({ ...state, entries: said }, "read", {
+            text: clip(action.text),
+            packId: state.packId,
+            facts: state.facts,
+            answering: question,
+          });
+        }
+        return {
+          ...state,
+          entries: push(
+            state,
+            { role: "user", text: action.text },
+            ...reask(unreadLead(question), question),
+          ),
+        };
       }
 
       if (state.phase === "correcting" && state.script === null) {

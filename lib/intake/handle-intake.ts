@@ -32,6 +32,7 @@ import type {
   Question,
 } from "@/lib/schemas";
 import { checkFactValue } from "./fact-value";
+import { vaudCommune } from "./validate-fact";
 import type { PackCatalog } from "./packs";
 import {
   checkScope,
@@ -141,7 +142,8 @@ export function packCanton(pack: Pack): string | undefined {
 
 /**
  * Whether a commune Apertus looked up may become a fact of this pack: it
- * must exist and be in the pack's canton. Returns the official name to use.
+ * must exist and be in the pack's canton (for Vaud: on the official list).
+ * Returns the official name to use.
  */
 export function acceptCommune(
   pack: Pack,
@@ -150,7 +152,11 @@ export function acceptCommune(
   if (!commune?.exists) return { ok: false };
   const canton = packCanton(pack);
   if (canton && commune.canton.toUpperCase() !== canton) return { ok: false };
-  return { ok: true, name: commune.name };
+  if (canton !== "VD") return { ok: true, name: commune.name };
+  // The official BFS list decides, not the model (#194): "montreux" →
+  // "Montreux", and a name not on it is not a Vaud commune.
+  const official = vaudCommune(commune.name);
+  return official ? { ok: true, name: official } : { ok: false };
 }
 
 const LANGUAGES: Record<string, string> = {

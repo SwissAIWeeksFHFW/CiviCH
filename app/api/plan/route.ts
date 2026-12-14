@@ -7,7 +7,11 @@ import { toNdjsonStream } from "@/lib/plan/ndjson";
 import { liveCommuneSteps } from "@/lib/plan/live-commune-steps";
 import { liveDraft } from "@/lib/plan/live-draft";
 import { cachedPackLoader } from "@/lib/plan/packs";
-import { FactsUnconfirmedError, startPlan } from "@/lib/plan/plan-events";
+import {
+  FactsUnconfirmedError,
+  InvalidFactsError,
+  startPlan,
+} from "@/lib/plan/plan-events";
 import { type ErrorCode, PlanRequestSchema } from "@/lib/schemas";
 
 /** Facts plus up to 50 cached cards with their justifications. */
@@ -66,6 +70,13 @@ export async function POST(request: Request): Promise<Response> {
         422,
         "facts_unconfirmed",
         "Every fact must be confirmed before planning.",
+      );
+    }
+    if (err instanceof InvalidFactsError) {
+      return error(
+        400,
+        "invalid_request",
+        "Some facts can't be used: every commune must be in Vaud.",
       );
     }
     if (err instanceof PackLoadError && err.errorCode === "unknown_pack") {

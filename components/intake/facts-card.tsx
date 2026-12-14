@@ -15,7 +15,7 @@ import {
 import { format } from "@/lib/i18n/format";
 import { messages } from "@/lib/i18n/messages";
 import type { ConfirmedFact, Question } from "@/lib/schemas";
-import { AnswerWidget } from "./answer-widgets";
+import { FactEditor } from "./fact-editor";
 import type { FactChip } from "./fact-chips";
 
 const t = messages.facts;
@@ -144,12 +144,12 @@ function ChipPopover({
         {editing.map((question) => (
           <div key={question.factId} className="flex flex-col gap-2">
             <p className="text-muted-foreground">{question.text}</p>
-            <AnswerWidget
+            <FactEditor
               question={question}
-              onAnswer={(answer) => {
+              onSave={(value) => {
                 onEdit({
                   id: question.factId,
-                  value: answer.value,
+                  value,
                   source: "user",
                   confirmed: true,
                 });

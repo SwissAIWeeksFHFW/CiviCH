@@ -2,8 +2,8 @@
   "tier": "rule_checked",
   "pack": {
     "id": "vd-moving",
-    "version": "0.1.0",
-    "sha256": "def14445d75f7070846d3e26b1395da3349a6d808da58e9b8ef5d8e4b2a41d2b"
+    "version": "0.2.0",
+    "sha256": "dbd5067f0be4fcd32f7edce06d47bb9ee86ae9da7187f7298eeab16d912b392d"
   },
   "evaluation": {
     "decisions": [
@@ -42,11 +42,25 @@
           "rule": {
             "id": "deregister_morges.applies_if",
             "expr": {
-              "==": [
+              "and": [
                 {
-                  "var": "from_municipality"
+                  "==": [
+                    {
+                      "var": "from_municipality"
+                    },
+                    "Morges"
+                  ]
                 },
-                "Morges"
+                {
+                  "!=": [
+                    {
+                      "var": "from_municipality"
+                    },
+                    {
+                      "var": "to_municipality"
+                    }
+                  ]
+                }
               ]
             }
           },
@@ -55,6 +69,12 @@
             {
               "id": "from_municipality",
               "value": "Morges",
+              "source": "user",
+              "confirmed": true
+            },
+            {
+              "id": "to_municipality",
+              "value": "Lausanne",
               "source": "user",
               "confirmed": true
             }
@@ -70,11 +90,25 @@
           "rule": {
             "id": "register_lausanne.applies_if",
             "expr": {
-              "==": [
+              "and": [
                 {
-                  "var": "to_municipality"
+                  "==": [
+                    {
+                      "var": "to_municipality"
+                    },
+                    "Lausanne"
+                  ]
                 },
-                "Lausanne"
+                {
+                  "!=": [
+                    {
+                      "var": "from_municipality"
+                    },
+                    {
+                      "var": "to_municipality"
+                    }
+                  ]
+                }
               ]
             }
           },
@@ -83,6 +117,12 @@
             {
               "id": "to_municipality",
               "value": "Lausanne",
+              "source": "user",
+              "confirmed": true
+            },
+            {
+              "id": "from_municipality",
+              "value": "Morges",
               "source": "user",
               "confirmed": true
             }
@@ -182,6 +222,16 @@
                     },
                     "Lausanne"
                   ]
+                },
+                {
+                  "!=": [
+                    {
+                      "var": "from_municipality"
+                    },
+                    {
+                      "var": "to_municipality"
+                    }
+                  ]
                 }
               ]
             }
@@ -197,6 +247,12 @@
             {
               "id": "to_municipality",
               "value": "Lausanne",
+              "source": "user",
+              "confirmed": true
+            },
+            {
+              "id": "from_municipality",
+              "value": "Morges",
               "source": "user",
               "confirmed": true
             }
@@ -756,11 +812,17 @@
             "value": "Morges",
             "source": "user",
             "confirmed": true
+          },
+          {
+            "id": "to_municipality",
+            "value": "Lausanne",
+            "source": "user",
+            "confirmed": true
           }
         ],
         "rule": {
           "id": "deregister_morges.applies_if",
-          "expr": "{\"==\":[{\"var\":\"from_municipality\"},\"Morges\"]}",
+          "expr": "{\"and\":[{\"==\":[{\"var\":\"from_municipality\"},\"Morges\"]},{\"!=\":[{\"var\":\"from_municipality\"},{\"var\":\"to_municipality\"}]}]}",
           "result": true
         },
         "evidence": [
@@ -799,11 +861,17 @@
             "value": "Lausanne",
             "source": "user",
             "confirmed": true
+          },
+          {
+            "id": "from_municipality",
+            "value": "Morges",
+            "source": "user",
+            "confirmed": true
           }
         ],
         "rule": {
           "id": "register_lausanne.applies_if",
-          "expr": "{\"==\":[{\"var\":\"to_municipality\"},\"Lausanne\"]}",
+          "expr": "{\"and\":[{\"==\":[{\"var\":\"to_municipality\"},\"Lausanne\"]},{\"!=\":[{\"var\":\"from_municipality\"},{\"var\":\"to_municipality\"}]}]}",
           "result": true
         },
         "evidence": [
@@ -929,11 +997,17 @@
             "value": "Lausanne",
             "source": "user",
             "confirmed": true
+          },
+          {
+            "id": "from_municipality",
+            "value": "Morges",
+            "source": "user",
+            "confirmed": true
           }
         ],
         "rule": {
           "id": "register_dog.applies_if",
-          "expr": "{\"and\":[{\"==\":[{\"var\":\"has_dog\"},true]},{\"==\":[{\"var\":\"to_municipality\"},\"Lausanne\"]}]}",
+          "expr": "{\"and\":[{\"==\":[{\"var\":\"has_dog\"},true]},{\"==\":[{\"var\":\"to_municipality\"},\"Lausanne\"]},{\"!=\":[{\"var\":\"from_municipality\"},{\"var\":\"to_municipality\"}]}]}",
           "result": true
         },
         "evidence": [
@@ -989,8 +1063,8 @@
     ],
     "pack": {
       "id": "vd-moving",
-      "version": "0.1.0",
-      "sha256": "def14445d75f7070846d3e26b1395da3349a6d808da58e9b8ef5d8e4b2a41d2b"
+      "version": "0.2.0",
+      "sha256": "dbd5067f0be4fcd32f7edce06d47bb9ee86ae9da7187f7298eeab16d912b392d"
     },
     "sources": [
       {

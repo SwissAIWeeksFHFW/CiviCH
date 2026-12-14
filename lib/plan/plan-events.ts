@@ -14,6 +14,7 @@
 // unknown pack), so the route can still answer with an HTTP error. Once
 // streaming, every event is parsed with PlanEventSchema before it is yielded.
 import { evaluate, layout } from "@/lib/engine";
+import { invalidFacts } from "@/lib/intake/validate-fact";
 import { factsHash } from "@/lib/run-record/manifest";
 import {
   type CommuneSteps,
@@ -50,6 +51,8 @@ export type PlanDeps = {
    * pack. Without it such a request gets AI_DRAFTED_UNAVAILABLE.
    */
   draft?: DraftDeps;
+  /** Today as YYYY-MM-DD, for the fact checks; defaults to the clock. */
+  today?: string;
 };
 
 /** A fact in the request is not confirmed (422 `facts_unconfirmed`). */
@@ -60,13 +63,25 @@ export class FactsUnconfirmedError extends Error {
   }
 }
 
+/**
+ * A fact's value can't be used (400 `invalid_request`, #194): a commune
+ * outside Vaud, a value of the wrong type. Carries only fact ids.
+ */
+export class InvalidFactsError extends Error {
+  constructor(readonly factIds: readonly string[]) {
+    super("facts are invalid");
+    this.name = "InvalidFactsError";
+  }
+}
+
 /** Fixed text: the server was started without the AI-drafted tier. */
 export const AI_DRAFTED_UNAVAILABLE =
   "Plans for procedures without checked rules are not available yet.";
 
 /**
  * Validate the request and load its pack, then return the event stream.
- * Throws FactsUnconfirmedError or the loader's error before any event.
+ * Throws FactsUnconfirmedError, InvalidFactsError or the loader's error
+ * before any event.
  */
 export async function startPlan(
   req: PlanRequest,
@@ -82,6 +97,9 @@ export async function startPlan(
       : unavailableEvents(facts);
   }
   const loaded = await deps.loadPack(req.packId);
+  const today = deps.today ?? new Date().toISOString().slice(0, 10);
+  const invalid = invalidFacts(loaded.pack.facts, facts, today);
+  if (invalid.length > 0) throw new InvalidFactsError(invalid);
   return ruleCheckedEvents(facts, loaded, deps);
 }
 

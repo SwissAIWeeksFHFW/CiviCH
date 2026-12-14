@@ -1,6 +1,17 @@
 // Co-authored-by: Claude Code <noreply@anthropic.com>
 // The plan board on Giulia's fixture plan, shown once the intake is done.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+
+/** Every answer is typed in the composer, then confirmed (#194). */
+async function typeAnswer(chat: Locator, text: string) {
+  await chat.getByLabel("Your answer").fill(text);
+  // Send waits until the composer is no longer busy.
+  await chat.getByRole("button", { name: "Send" }).click();
+  await chat
+    .getByRole("group", { name: /^I understood:/ })
+    .getByRole("button", { name: "Yes" })
+    .click();
+}
 
 async function finishIntake(page: Page) {
   await page.goto("/");
@@ -12,8 +23,7 @@ async function finishIntake(page: Page) {
   await chat.getByRole("button", { name: "Yes" }).click();
   await chat.getByRole("button", { name: "No", exact: true }).click();
   await chat.getByRole("button", { name: "B permit" }).click();
-  await chat.getByLabel("What is your nationality?").fill("Italian");
-  await chat.getByRole("button", { name: "OK" }).click();
+  await typeAnswer(chat, "Italian");
   return page.getByRole("region", { name: "Your steps" });
 }
 

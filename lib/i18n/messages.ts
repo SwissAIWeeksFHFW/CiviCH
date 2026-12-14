@@ -81,11 +81,32 @@ export const messages = {
     begin:
       "Let's start. A few questions, so I only show the steps that apply to you.",
     typedOffline:
-      "In demo mode I can't read typed answers. Please use the options below.",
+      "In demo mode I can only read short answers, like a commune name or a date such as \u201c1 March\u201d. Could you try again?",
     understood: "I understood: {answer}. Is that right?",
     couldNotRead:
-      "Sorry, I couldn't read an answer to my question from that. Could you try again, or use the options below?",
+      "Sorry, I couldn't read an answer to my question from that. Could you try again in other words?",
     answerAgain: "No problem. Let's try that question again.",
+    /** A date typed in the composer that couldn't be read (#194). */
+    couldNotReadDate:
+      "Sorry, I couldn't read a date from that. Try for example \u201c20 May\u201d, \u201c1.3.2027\u201d or \u201cnext month\u201d.",
+    /** Before "I understood: …" for a date far from today (#194). */
+    dateUnusualPast:
+      "Careful: that date is more than {months} months ago, so some steps may already be overdue.",
+    dateUnusualFuture:
+      "Careful: that date is more than {years} years away, so deadlines may change before then.",
+    /** A commune that is not on the official list of Vaud communes (#194). */
+    notVaudCommune:
+      "I couldn't find that among the communes of Vaud. This version only covers moves within Vaud: which Vaud commune is it?",
+    /** The user named a place outside Vaud for their origin (#194). */
+    outsideVaud:
+      "This version of CiviCH only covers moves within Vaud, and that sounds like canton {canton}. Should I show you only the steps on the Vaud side?",
+    /** Destination outside Vaud: nothing to plan (#194). */
+    destinationOutsideVaud:
+      "This version of CiviCH only covers moves to a commune in Vaud, and that sounds like canton {canton}. Which Vaud commune are you moving to?",
+    outsideVaudContinue:
+      "OK, let's plan a move within Vaud. Which Vaud commune are you moving from?",
+    vaudOnlyEnd:
+      "Understood. CiviCH can't plan this move yet. Use \u201cStart over\u201d if you'd like to plan a move within Vaud.",
     unavailable:
       "I can't reach Apertus right now. You can try again, or try the demo with a sample move.",
     somethingWrong:
@@ -118,6 +139,8 @@ export const messages = {
     remove: "Remove",
     /** When no question is known for the fact, it can only be removed. */
     removeOnly: "Remove it and I'll ask you again.",
+    /** Name of the list of Vaud communes in the chip editor (#194). */
+    communeOptions: "Communes of Vaud",
     route: "{from} → {to}",
     fromDocument: "from your document",
     /** Chip text for yes/no facts, by fact id. */

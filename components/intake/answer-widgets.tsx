@@ -1,23 +1,14 @@
 // Co-authored-by: Claude Code <noreply@anthropic.com>
-// One answer widget per Question.type. boolean and choice are the Figma v2
-// pill buttons (36:169); date, municipality, canton and text use a pill
-// input in the same style. Every widget returns an Answer whose value is a
+// Answer pills for enumerated questions: boolean and choice are the Figma v2
+// pill buttons (36:169). Every other answer (dates, communes, text) is typed
+// in the chat's composer and read by the intake flow (#194), so those
+// questions have no widget. Every pill returns an Answer whose value is a
 // valid FactValue (see answer-value.ts).
 "use client";
 
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { messages } from "@/lib/i18n/messages";
+import { useEffect, useRef } from "react";
 import type { Question } from "@/lib/schemas";
-import {
-  booleanAnswer,
-  choiceAnswer,
-  dateAnswer,
-  MAX_TEXT_ANSWER,
-  textAnswer,
-  type Answer,
-} from "./answer-value";
-
-const t = messages.answers;
+import { booleanAnswer, choiceAnswer, type Answer } from "./answer-value";
 
 /**
  * Moves focus to the first control of a widget when it appears.
@@ -67,68 +58,7 @@ export function AnswerPills({
   );
 }
 
-function PillForm({
-  label,
-  type,
-  parse,
-  invalidMessage,
-  onAnswer,
-}: {
-  label: string;
-  type: "date" | "text";
-  parse: (raw: string) => Answer | null;
-  invalidMessage?: string;
-  onAnswer: (answer: Answer) => void;
-}) {
-  const id = useId();
-  const ref = useFocusFirstControl<HTMLFormElement>();
-  const [raw, setRaw] = useState("");
-  const [invalid, setInvalid] = useState(false);
-  return (
-    <form
-      ref={ref}
-      className="flex flex-wrap items-start gap-3"
-      onSubmit={(e) => {
-        e.preventDefault();
-        const answer = parse(raw);
-        if (!answer) {
-          setInvalid(true);
-          return;
-        }
-        onAnswer(answer);
-      }}
-    >
-      <label htmlFor={id} className="sr-only">
-        {label}
-      </label>
-      <div className="flex flex-col gap-1">
-        <input
-          id={id}
-          type={type}
-          value={raw}
-          maxLength={type === "text" ? MAX_TEXT_ANSWER : undefined}
-          autoComplete="off"
-          aria-invalid={invalid || undefined}
-          aria-describedby={invalid ? `${id}-error` : undefined}
-          onChange={(e) => {
-            setRaw(e.target.value);
-            setInvalid(false);
-          }}
-          className="h-[3.4rem] min-w-60 rounded-full border-[1.5px] border-border bg-card px-6 text-chat outline-none focus-visible:border-foreground aria-invalid:border-destructive"
-        />
-        {invalid && invalidMessage ? (
-          <p id={`${id}-error`} className="px-6 text-sm text-destructive">
-            {invalidMessage}
-          </p>
-        ) : null}
-      </div>
-      <button type="submit" className={pill} disabled={!raw.trim()}>
-        {t.ok}
-      </button>
-    </form>
-  );
-}
-
+/** Pills for a Yes / No or choice question; null for typed answers. */
 export function AnswerWidget({
   question,
   onAnswer,
@@ -136,69 +66,32 @@ export function AnswerWidget({
   question: Question;
   onAnswer: (answer: Answer) => void;
 }) {
-  let widget: ReactNode;
-  switch (question.type) {
-    case "boolean":
-      widget = (
-        <AnswerPills
-          label={question.text}
-          options={[false, true].map((v) => ({
-            key: String(v),
-            label: booleanAnswer(v).label,
-            onSelect: () => onAnswer(booleanAnswer(v)),
-          }))}
-        />
-      );
-      break;
-    case "choice":
-      if (question.options) {
-        widget = (
-          <AnswerPills
-            label={question.text}
-            options={question.options.map((o) => ({
-              key: o.value,
-              label: o.label,
-              onSelect: () => {
-                const answer = choiceAnswer(question, o.value);
-                if (answer) onAnswer(answer);
-              },
-            }))}
-          />
-        );
-        break;
-      }
-      widget = (
-        <PillForm
-          label={question.text}
-          type="text"
-          parse={textAnswer}
-          onAnswer={onAnswer}
-        />
-      );
-      break;
-    case "date":
-      widget = (
-        <PillForm
-          label={question.text}
-          type="date"
-          parse={dateAnswer}
-          invalidMessage={t.invalidDate}
-          onAnswer={onAnswer}
-        />
-      );
-      break;
-    case "canton":
-    case "municipality":
-    case "text":
-      widget = (
-        <PillForm
-          label={question.text}
-          type="text"
-          parse={textAnswer}
-          onAnswer={onAnswer}
-        />
-      );
-      break;
+  if (question.type === "boolean") {
+    return (
+      <AnswerPills
+        label={question.text}
+        options={[false, true].map((v) => ({
+          key: String(v),
+          label: booleanAnswer(v).label,
+          onSelect: () => onAnswer(booleanAnswer(v)),
+        }))}
+      />
+    );
   }
-  return widget;
+  if (question.type === "choice" && question.options) {
+    return (
+      <AnswerPills
+        label={question.text}
+        options={question.options.map((o) => ({
+          key: o.value,
+          label: o.label,
+          onSelect: () => {
+            const answer = choiceAnswer(question, o.value);
+            if (answer) onAnswer(answer);
+          },
+        }))}
+      />
+    );
+  }
+  return null;
 }

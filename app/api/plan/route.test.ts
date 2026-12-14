@@ -80,6 +80,22 @@ describe("POST /api/plan", () => {
     expect(await errorCode(res)).toBe("facts_unconfirmed");
   });
 
+  it("answers 400 when a commune is not in Vaud", async () => {
+    const res = await post({
+      ...request,
+      facts: [
+        {
+          id: "to_municipality",
+          value: "Fribourg",
+          source: "user",
+          confirmed: true,
+        },
+      ],
+    });
+    expect(res.status).toBe(400);
+    expect(await errorCode(res)).toBe("invalid_request");
+  });
+
   it("answers 404 for an unknown pack", async () => {
     const res = await post({ ...request, packId: "vd-nothing" });
     expect(res.status).toBe(404);
