@@ -98,6 +98,20 @@ export const messages = {
       "Nothing left to ask. Use \u201cStart over\u201d to begin again.",
     noScript:
       "Sorry, I lost track of your situation. Use \u201cStart over\u201d to begin again.",
+    /**
+     * Code checks every commune against the official register (#195); these
+     * replace the model's reply when a commune can't be used.
+     */
+    commune: {
+      otherCanton:
+        "{name} is in canton {canton}, and this version of CiviCH only supports moves within Vaud. Do you want to continue with a move within Vaud?",
+      which: "Did you mean {options}?",
+      notInCanton:
+        "There is no commune called \u201c{name}\u201d in Vaud. Could you check the name?",
+      unknown:
+        "I couldn't find a Swiss commune called \u201c{name}\u201d. Could you check the spelling?",
+      or: " or ",
+    },
   },
   answers: {
     yes: "Yes",

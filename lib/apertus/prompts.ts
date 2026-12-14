@@ -8,8 +8,8 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 
 export const PROMPTS = {
-  classifyRequest: "classify-request.v3.md",
-  recordFact: "record-fact.v3.md",
+  classifyRequest: "classify-request.v4.md",
+  recordFact: "record-fact.v4.md",
   generateSteps: "generate-steps.v1.md",
   scopeTask: "scope-task.v1.md",
   planResearch: "plan-research.v1.md",

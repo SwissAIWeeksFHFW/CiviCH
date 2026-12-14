@@ -66,7 +66,8 @@ describe("Giulia's intake in mock mode", () => {
 
   it("reads a typed answer about children", async () => {
     const res = await post({
-      text: "No, no children",
+      // The client sends the whole conversation, oldest first (#195).
+      text: `${SENTENCE}\nNo, no children`,
       packId: "vd-moving",
       facts: stated,
       answering: question("has_children", "boolean"),
